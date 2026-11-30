@@ -11,7 +11,7 @@
 // regresar con "Volver" del detalle, se conservan los filtros.
 // ============================================================================
 
-import { el, formatDate, shortId } from "../utils.js";
+import { el, formatDate, shortId, parseFechaLocal } from "../utils.js";
 import { api } from "../api.js";
 import { state, setState } from "../state.js";
 import { claveEquipo } from "../lib/historico-sk.js";
@@ -33,7 +33,7 @@ function estadoKaizen(k) {
 }
 
 function fechaCreacion(k) {
-  const d = new Date(k.creadoEn || k.fechaId || "");
+  const d = parseFechaLocal(k.creadoEn || k.fechaId || "");
   return Number.isNaN(d.getTime()) ? null : d;
 }
 

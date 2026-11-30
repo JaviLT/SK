@@ -52,10 +52,30 @@ export function toast(message, type = "default", duration = 3200) {
   setTimeout(() => node.remove(), duration);
 }
 
+/**
+ * Convierte a Date SIN correr el día. Las columnas de solo fecha (fecha_id, fecha_impl)
+ * llegan como "2026-11-30": `new Date("2026-11-30")` lo toma como medianoche UTC, que en
+ * México (UTC-6) es el 29 a las 6 pm, y la pantalla mostraba un día antes. Aquí una
+ * fecha sin hora se arma como fecha LOCAL; cualquier otro valor (con hora/zona) se
+ * convierte normal.
+ */
+export function parseFechaLocal(value) {
+  if (value instanceof Date) return value;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? "").trim());
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return new Date(value);
+}
+
+/** "YYYY-MM-DD" de HOY según el reloj del usuario (no en UTC, que de noche ya es el día siguiente). */
+export function fechaLocalISO(fecha = new Date()) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${fecha.getFullYear()}-${p(fecha.getMonth() + 1)}-${p(fecha.getDate())}`;
+}
+
 /** Formatea una fecha ISO o Date a formato corto es-MX */
 export function formatDate(value, opts = {}) {
   if (!value) return "—";
-  const d = value instanceof Date ? value : new Date(value);
+  const d = parseFechaLocal(value);
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric", ...opts });
 }

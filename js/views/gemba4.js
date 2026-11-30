@@ -21,7 +21,7 @@
 // css/views.css) sale a tamaño real, sin menús ni controles.
 // ============================================================================
 
-import { el, formatDate } from "../utils.js";
+import { el, formatDate, parseFechaLocal } from "../utils.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { META_SK_POR_EQUIPO_MES } from "../lib/mock-backend.js";
@@ -137,7 +137,7 @@ function calcular({ equipos, kaizens, departamentos, historico }) {
   kaizens
     .filter((k) => {
       if (k.status !== "done" || !k.fechaImpl) return false;
-      const f = new Date(k.fechaImpl);
+      const f = parseFechaLocal(k.fechaImpl);
       return f.getFullYear() === anioSel && f.getMonth() + 1 === mesSel;
     })
     .forEach((k) => {
@@ -169,7 +169,7 @@ function paint(view, datos) {
   const anios = new Set([new Date().getFullYear(), ...Object.keys(datos.historico).map(Number)]);
   datos.kaizens.forEach((k) => {
     if (k.status === "done" && k.fechaImpl) {
-      const y = new Date(k.fechaImpl).getFullYear();
+      const y = parseFechaLocal(k.fechaImpl).getFullYear();
       if (!Number.isNaN(y)) anios.add(y);
     }
   });

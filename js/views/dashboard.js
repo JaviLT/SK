@@ -48,7 +48,7 @@
 //     rol en el servidor y por eso la gente solo veía lo de su departamento.
 // ============================================================================
 
-import { el, formatDateTime } from "../utils.js";
+import { el, formatDateTime, parseFechaLocal } from "../utils.js";
 import { cargarHistorico, claveEquipo, coincideEquipo } from "../lib/historico-sk.js";
 import { api } from "../api.js";
 import { META_SK_POR_EQUIPO_MES } from "../lib/mock-backend.js";
@@ -117,7 +117,7 @@ function aniosDisponibles(kaizens) {
   const anios = new Set([new Date().getFullYear(), ...Object.keys(historico).map(Number)]);
   kaizens.forEach((k) => {
     if (k.status === "done" && k.fechaImpl) {
-      const y = new Date(k.fechaImpl).getFullYear();
+      const y = parseFechaLocal(k.fechaImpl).getFullYear();
       if (!Number.isNaN(y)) anios.add(y);
     }
   });
@@ -139,7 +139,7 @@ function serieMensual(nombreEquipo, kaizens) {
     if (h !== null && h !== undefined) return h;
     return kaizens.filter((k) => {
       if (k.status !== "done" || !k.fechaImpl || claveEquipo(k.equipo) !== clave) return false;
-      const d = new Date(k.fechaImpl);
+      const d = parseFechaLocal(k.fechaImpl);
       return d.getFullYear() === anioFiltro && d.getMonth() + 1 === mes;
     }).length;
   });

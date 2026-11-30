@@ -10,7 +10,7 @@
 //   5. Estandarización y fechas       (estandarización, fecha de identificación, fecha de implementación automática, tiempo de implementación)
 // ============================================================================
 
-import { el, toast, compressImage } from "../utils.js";
+import { el, toast, compressImage, fechaLocalISO } from "../utils.js";
 import { api } from "../api.js";
 import { state, setState } from "../state.js";
 import { ENFOQUES } from "../lib/enfoques.js";
@@ -29,7 +29,13 @@ export async function render(container, params, isStale) {
   const user = state.user || {};
   const fotoAntesState = { dataUrl: null };
   const fotoDespuesState = { dataUrl: null };
-  const hoyISO = new Date().toISOString().slice(0, 10);
+  const hoyISO = fechaLocalISO(); // fecha local (no UTC: después de las 6 pm en México UTC ya es "mañana")
+  // Identifica ESTE llenado del formulario. Si el envío se repite (reintento tras
+  // un error), llega con la misma clave: el backend podrá reconocerlo y no
+  // duplicar el SK (hoy lo ignora; el control real es la revisión de abajo).
+  const claveEnvio = typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  // true cuando un envío falló SIN saberse si el servidor alcanzó a guardar el SK.
+  let envioIncierto = false;
 
   // ---- Sección 1: ¿Quién identificó la mejora? — solo lectura, viene de la sesión ----
   const quienSeccion = section("¿Quién identificó la mejora?", [
@@ -152,20 +158,73 @@ export async function render(container, params, isStale) {
           unidadTiempo: unidadSelect.value,
           fotoAntes: fotoAntesState.dataUrl,
           fotoDespues: fotoDespuesState.dataUrl,
+          claveEnvio,
         };
 
         submitBtn.disabled = true;
         submitBtn.textContent = "Enviando…";
-        try {
-          await api.crearKaizen(payload);
+
+        const terminarConExito = (yaGuardado) => {
           if (isStale && isStale()) return; // el usuario ya salió de esta vista por su cuenta
-          toast("Kaizen registrado y enviado a Mejora Continua para su revisión.", "tg");
+          toast(
+            yaGuardado
+              ? "Tu Kaizen sí se había guardado y ya está en revisión de Mejora Continua. No hace falta enviarlo otra vez."
+              : "Kaizen registrado y enviado a Mejora Continua para su revisión.",
+            "tg",
+            yaGuardado ? 6000 : 3200
+          );
           window.location.href = "mis-kaizens.html";
+        };
+
+        try {
+          // Tras un error con resultado incierto, antes de volver a crear se revisa
+          // si el SK anterior sí quedó guardado (evita el SK duplicado).
+          if (envioIncierto && (await yaSeGuardo(payload))) {
+            terminarConExito(true);
+            return;
+          }
+          await api.crearKaizen(payload);
+          terminarConExito(false);
         } catch (err) {
-          toast(err.message || "No se pudo registrar el kaizen.", "tr");
+          // Resultado incierto: se agotó la espera, se cortó la conexión o el
+          // servidor respondió 5xx. El SK puede haberse guardado aunque se vea error.
+          const incierto = err.esTimeout || err.esRed || err.status >= 500;
+          if (incierto) {
+            envioIncierto = true;
+            if (await yaSeGuardo(payload)) {
+              terminarConExito(true);
+              return;
+            }
+            toast(
+              "No pudimos confirmar si tu Kaizen se guardó. Espera unos segundos y vuelve a presionar Enviar: antes de crearlo, el sistema revisa si ya quedó guardado, así que no se duplicará.",
+              "tr",
+              9000
+            );
+          } else {
+            toast(err.message || "No se pudo registrar el kaizen.", "tr");
+          }
         } finally {
           submitBtn.disabled = false;
           submitBtn.textContent = "Enviar para aprobación";
+        }
+
+        // ¿Ya existe un SK mío, con esta misma descripción, creado en los últimos 15 min?
+        async function yaSeGuardo(datos) {
+          try {
+            const norm = (t) => String(t || "").trim().replace(/\s+/g, " ").toLowerCase();
+            const desde = Date.now() - 15 * 60 * 1000;
+            const lista = await api.getKaizensTablero();
+            return (
+              (lista || []).find(
+                (k) =>
+                  String(k.nomina) === String(datos.nomina) &&
+                  norm(k.breveDescripcion) === norm(datos.breveDescripcion) &&
+                  new Date(k.creadoEn).getTime() >= desde
+              ) || null
+            );
+          } catch {
+            return null; // si no se puede revisar, se deja reintentar
+          }
         }
       },
     },

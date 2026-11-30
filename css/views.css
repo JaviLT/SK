@@ -245,6 +245,23 @@
 }
 .admin-members-header h4{ font-size: var(--fs-sm); color: var(--gray-700); font-weight: 600; }
 .admin-member-list{ display: flex; flex-direction: column; }
+/* ---- Consumo de Supabase (modal de Administración) ---- */
+.consumo{ display: flex; flex-direction: column; gap: var(--sp-4); }
+.consumo-medidor-cab{ display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.consumo-pct{ font-weight: 700; color: var(--zx-blue-accent); }
+.consumo-pct-alerta{ color: #991b1b; }
+.consumo-barra{ height: 12px; border-radius: 6px; background: var(--gray-200); overflow: hidden; }
+.consumo-barra-relleno{ height: 100%; background: var(--zx-blue-accent); border-radius: 6px; }
+.consumo-barra-alerta{ background: #991b1b; }
+.consumo-datos{ display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-3); }
+.consumo-dato{ display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3); border: 1px solid var(--gray-200); border-radius: var(--radius-sm); }
+.consumo-dato strong{ font-size: 1.05rem; }
+.consumo-sub{ font-size: .95rem; margin: var(--sp-2) 0 0; }
+.consumo-meses{ display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.consumo-mes{ display: flex; flex-direction: column; align-items: center; padding: 6px 10px; border: 1px solid var(--gray-200); border-radius: var(--radius-sm); min-width: 62px; }
+.consumo-mes span{ font-size: .72rem; color: var(--gray-500); text-transform: uppercase; }
+.consumo-nota{ margin-top: var(--sp-2); }
+
 .admin-member-row{
   display: flex; align-items: center; justify-content: space-between;
   gap: var(--sp-3); padding: var(--sp-2) 0;

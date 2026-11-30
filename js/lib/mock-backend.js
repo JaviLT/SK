@@ -680,4 +680,24 @@ export const mockBackend = {
   async getHistorialCambiosRol() {
     return delay(structuredClone(CAMBIOS_ROL_DEMO));
   },
+
+  // Datos de ejemplo del consumo de Supabase (modo demostración).
+  async getConsumo() {
+    const mes = (d) => new Date(Date.now() - d * 30 * 86400000).toISOString().slice(0, 7);
+    return delay({
+      baseDatos: { bytes: 30 * 1024 * 1024, limiteBytes: 500 * 1024 * 1024 },
+      storage: { bytes: 310 * 1024 * 1024, objetos: 2400, limiteBytes: 1024 * 1024 * 1024 },
+      kaizens: {
+        total: 1200, conFotos: 1180, tablaBytes: 6 * 1024 * 1024,
+        porMes: [4, 3, 2, 1, 0].map((d, i) => ({ mes: mes(d), total: [110, 125, 141, 138, 40][i] })),
+      },
+      tablas: [
+        { tabla: "kaizens", bytes: 6 * 1024 * 1024 },
+        { tabla: "empleados", bytes: 400 * 1024 },
+        { tabla: "rate_limit_events", bytes: 250 * 1024 },
+        { tabla: "usuarios", bytes: 120 * 1024 },
+      ],
+      generadoEn: new Date().toISOString(),
+    });
+  },
 };

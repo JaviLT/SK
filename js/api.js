@@ -169,6 +169,8 @@ const FUNCTION_MAP = [
   // 2026 (KaizenZX_Restablecer_Password.md); aún sin desplegar.
   { method: "POST", pattern: /^\/usuarios\/(.+)\/restablecer-password$/, fn: "usuarios-restablecer-password" },
   { method: "GET", pattern: /^\/cambios-rol$/, fn: "cambios-rol-list" },
+  // Consumo de Supabase (solo admin/mc) — función NUEVA, solo lectura (backend/consumo-supabase.ts).
+  { method: "GET", pattern: /^\/consumo$/, fn: "consumo-supabase" },
 ];
 
 function resolveUrl(path, method) {
@@ -179,9 +181,9 @@ function resolveUrl(path, method) {
   return captured ? `${base}/${captured}` : base;
 }
 
-async function request(path, { method = "GET", body } = {}) {
+async function request(path, { method = "GET", body, timeoutMs } = {}) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), CONFIG.REQUEST_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs || CONFIG.REQUEST_TIMEOUT_MS);
   try {
     const res = await fetch(resolveUrl(path, method), {
       method,
@@ -212,11 +214,19 @@ async function request(path, { method = "GET", body } = {}) {
         }
       }
       const fallback = rawText ? `Error de red (${res.status}): ${rawText.slice(0, 200)}` : `Error de red (${res.status})`;
-      throw new Error(data.error || fallback);
+      const errServidor = new Error(data.error || fallback);
+      errServidor.status = res.status; // permite distinguir un 5xx (resultado incierto) de un rechazo claro
+      throw errServidor;
     }
     return data;
   } catch (err) {
-    if (err.name === "AbortError") throw new Error("El servidor no respondió a tiempo. Intenta de nuevo.");
+    if (err.name === "AbortError") {
+      const errTiempo = new Error("El servidor no respondió a tiempo.");
+      errTiempo.esTimeout = true;
+      throw errTiempo;
+    }
+    // Sin conexión / conexión cortada: tampoco se sabe si el servidor llegó a guardar.
+    if (err instanceof TypeError) err.esRed = true;
     throw err;
   } finally {
     clearTimeout(timeout);
@@ -350,7 +360,12 @@ export const api = {
   },
 
   async crearKaizen(payload) {
-    return CONFIG.MOCK_MODE ? mockBackend.crearKaizen(payload) : request("/kaizens", { method: "POST", body: payload });
+    // 60 s (no los 15 s de siempre): el servidor sube las fotos, guarda y envía
+    // los correos a Mejora Continua antes de contestar; con 15 s el navegador
+    // cortaba la espera aunque el SK sí se hubiera guardado (→ SK duplicados).
+    return CONFIG.MOCK_MODE
+      ? mockBackend.crearKaizen(payload)
+      : request("/kaizens", { method: "POST", body: payload, timeoutMs: 60000 });
   },
 
   /**
@@ -430,6 +445,15 @@ export const api = {
     return CONFIG.MOCK_MODE
       ? mockBackend.restablecerPassword(nomina)
       : request(`/usuarios/${encodeURIComponent(nomina)}/restablecer-password`, { method: "POST", body: {} });
+  },
+
+  /**
+   * Consumo de Supabase (solo admin/mc).
+   * GET /consumo -> { baseDatos:{bytes,limiteBytes}, storage:{bytes,objetos,limiteBytes},
+   *   kaizens:{total,conFotos,tablaBytes,porMes:[{mes:"YYYY-MM",total}]}, tablas:[{tabla,bytes}], generadoEn }
+   */
+  async getConsumo() {
+    return CONFIG.MOCK_MODE ? mockBackend.getConsumo() : request("/consumo");
   },
 
   async getHistorialCambiosRol() {

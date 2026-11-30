@@ -2,6 +2,18 @@
 
 Cada entrega sube la versión (`APP_VERSION` en `js/config.js`). La versión y la fecha de build se ven abajo en la app ("Short Kaizen vX.Y.Z · fecha") y en el nombre del zip, para confirmar que está publicada la más reciente.
 
+## 1.6.8 — 2026-11-30
+- Se corrigió que la "Fecha de implementación" (y la de identificación) se mostraran un día antes en el detalle del SK. Causa: no era Supabase ni el formato guardado, sino la zona horaria en el front. (1) Al mostrar, una fecha "2026-11-30" se interpretaba como medianoche UTC y en México (UTC-6) aparecía como 29 de noviembre; ahora se interpreta como fecha local. (2) Al crear un SK, la fecha automática se sacaba con la hora UTC, así que los SK creados después de las 6 pm (hora de México) quedaban guardados con la fecha del día siguiente; ahora se toma de la hora local. Por eso solo fallaba en algunos SK.
+- Mismo ajuste en Dashboard, Gemba 4, Histórico, Todos los SK, Mis Kaizens, PDF, Excel (nombre del archivo) y agrupación por mes del Tablero (un SK del día 1 ya no cuenta en el mes anterior).
+- Los SK ya guardados después de las 6 pm pueden mostrar un día adelante; se revisan con una consulta SQL de solo lectura (carpeta `backend/`, pendiente de aprobar). Cambio solo en el front.
+
+## 1.6.7 — 2026-11-18
+- Administración → Acciones → "Consumo de Supabase" (solo admin y Mejora Continua): muestra cuánto ocupan las fotos (Storage, límite 1 GB) y la base de datos (límite 500 MB), los SK creados, el peso promedio de fotos por SK, los SK por mes y una proyección de cuántos meses faltan para llenarse, más las tablas más grandes. Solo lectura. Requiere la función nueva `consumo-supabase` y la función SQL `consumo_supabase()` (carpeta `backend/`); mientras no estén desplegadas la pantalla avisa que aún no está disponible. No incluye Egress, usuarios activos ni logs (solo existen en el panel de Supabase).
+
+## 1.6.6 — 2026-11-17
+- Nuevo Kaizen: se corrigió el SK duplicado cuando aparecía "error de servidor" al enviar. Causa: el formulario esperaba la respuesta solo 15 s y el servidor tarda más (sube fotos, guarda y envía los correos a Mejora Continua antes de contestar), así que el navegador marcaba error aunque el SK ya estaba guardado; al reenviar se creaba otro. Ahora (1) el envío espera hasta 60 s; (2) si falla con resultado incierto (tiempo agotado, sin conexión o error 5xx), antes de dejar reenviar revisa si tu SK ya quedó guardado (mismo usuario y descripción, últimos 15 min) y, si sí, te lo avisa y te lleva a Mis Kaizens sin crear otro; (3) el mensaje ya no dice "Intenta de nuevo" a ciegas. Los errores claros (por ejemplo, datos inválidos) se muestran como siempre.
+- El formulario manda una clave única por envío (`claveEnvio`) para que el backend pueda reconocer reintentos; el backend actual la ignora (propuesta en `backend/` pendiente de revisar).
+
 ## 1.6.5 — 2026-11-11
 - Nuevo Kaizen: la foto/dibujo del "después" ahora es obligatoria. La etiqueta lleva asterisco; si se intenta enviar sin ella, el formulario no se envía, marca el recuadro en rojo, baja hasta él y avisa con un mensaje. La foto del "antes" sigue siendo opcional. Cambio solo en el front (no requiere cambios en Supabase).
 

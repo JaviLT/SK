@@ -132,7 +132,7 @@
 // Acceso: visible para usuarios con rol "admin" o "mc" (ver js/shell.js).
 // ============================================================================
 
-import { el, toast, formatDate, shortId, debounce } from "../utils.js";
+import { el, toast, formatDate, shortId, debounce, parseFechaLocal, fechaLocalISO } from "../utils.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { etiquetasEnfoques } from "../lib/enfoques.js";
@@ -348,6 +348,8 @@ function paint(view) {
     // Pedido de Javier (oct. 2026): descargar en un ZIP el PDF de cada SK
     // creado en un mes.
     { label: "Descargar SK del mes (PDF)", onClick: () => openDescargarSkMesModal() },
+    // Pedido de Javier (nov. 2026): ver el consumo de Supabase sin entrar a su panel.
+    { label: "Consumo de Supabase", onClick: () => openConsumoModal() },
   ]);
 
   view.appendChild(
@@ -1436,6 +1438,140 @@ function openRestablecerPasswordModal() {
 
 // Historial de cambios de rol (GET /cambios-rol, cambios-rol-list) — de
 // solo lectura, más reciente primero (ya viene así del backend).
+// ---------------------------------------------------------------------------
+// Consumo de Supabase — pedido de Javier, nov. 2026. Muestra cuánto ocupan la base
+// de datos y las fotos (Storage) contra los límites del plan, y una proyección de
+// cuántos meses faltan para llenarse. Solo lectura; datos de la función
+// `consumo-supabase` (backend/consumo-supabase.ts). NO incluye egress, usuarios
+// activos ni logs: esos solo existen en el panel de Supabase.
+// ---------------------------------------------------------------------------
+function formatBytes(b) {
+  const n = Number(b) || 0;
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(2)} GB`;
+  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  if (n >= 1024) return `${Math.round(n / 1024)} kB`;
+  return `${n} B`;
+}
+
+const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+/** SK creados por mes, promedio de hasta 3 meses COMPLETOS (el mes en curso no cuenta). */
+function skPorMesPromedio(porMes) {
+  const actual = new Date().toISOString().slice(0, 7);
+  const completos = (porMes || []).filter((m) => m.mes < actual).slice(-3);
+  if (!completos.length) return null;
+  return completos.reduce((a, m) => a + Number(m.total || 0), 0) / completos.length;
+}
+
+function textoMeses(meses) {
+  if (!Number.isFinite(meses) || meses < 0) return "Sin datos suficientes para estimar";
+  if (meses >= 120) return "Más de 10 años";
+  if (meses >= 24) return `≈ ${(meses / 12).toFixed(1)} años`;
+  return `≈ ${Math.max(1, Math.round(meses))} meses`;
+}
+
+function medidorConsumo(titulo, usado, limite, detalle) {
+  const pct = limite > 0 ? Math.min(100, (usado / limite) * 100) : 0;
+  // Azul de marca normal; rojo semántico cuando se acerca al límite (≥ 80 %).
+  const alerta = pct >= 80;
+  return el("div", { class: "consumo-medidor" }, [
+    el("div", { class: "consumo-medidor-cab" }, [
+      el("strong", {}, [titulo]),
+      el("span", { class: alerta ? "consumo-pct consumo-pct-alerta" : "consumo-pct" }, [`${pct < 10 ? pct.toFixed(1) : Math.round(pct)} %`]),
+    ]),
+    el("div", { class: "consumo-barra", role: "img", "aria-label": `${titulo}: ${Math.round(pct)} % usado` }, [
+      el("div", { class: alerta ? "consumo-barra-relleno consumo-barra-alerta" : "consumo-barra-relleno", style: `width:${Math.max(pct, 0.6)}%` }),
+    ]),
+    el("div", { class: "hint" }, [`${formatBytes(usado)} de ${formatBytes(limite)}${detalle ? ` · ${detalle}` : ""}`]),
+  ]);
+}
+
+function openConsumoModal() {
+  const body = el("div", { class: "skeleton", style: "height:200px" });
+  const overlayRef = openModal("Consumo de Supabase", body, [
+    el("button", { class: "btn btn-outline", onclick: () => closeModal(overlayRef) }, ["Cerrar"]),
+  ]);
+  // Más ancho que el modal estándar (medidores y tarjetas en columnas).
+  const caja = overlayRef.querySelector(".modal");
+  if (caja) { caja.style.width = "min(680px, 94vw)"; caja.style.maxWidth = "680px"; }
+
+  api
+    .getConsumo()
+    .then((c) => {
+      const sk = c.kaizens || {};
+      const promPorSk = sk.conFotos > 0 ? c.storage.bytes / sk.conFotos : null;
+      const skMes = skPorMesPromedio(sk.porMes);
+      const bytesSkBd = sk.total > 0 ? sk.tablaBytes / sk.total : null;
+
+      let mesesStorage = NaN;
+      let mesesBd = NaN;
+      if (skMes && promPorSk) mesesStorage = (c.storage.limiteBytes - c.storage.bytes) / (skMes * promPorSk);
+      if (skMes && bytesSkBd) mesesBd = (c.baseDatos.limiteBytes - c.baseDatos.bytes) / (skMes * bytesSkBd);
+
+      const nuevo = el("div", { class: "consumo" }, [
+        medidorConsumo("Fotos (Storage)", c.storage.bytes, c.storage.limiteBytes, `${c.storage.objetos} archivos`),
+        medidorConsumo("Base de datos", c.baseDatos.bytes, c.baseDatos.limiteBytes, `tabla de SK: ${formatBytes(sk.tablaBytes)}`),
+
+        el("div", { class: "consumo-datos" }, [
+          consumoDato("Short Kaizen creados", String(sk.total ?? "—")),
+          consumoDato("Peso promedio de fotos por SK", promPorSk ? formatBytes(promPorSk) : "—"),
+          consumoDato("SK por mes (prom. últimos meses completos)", skMes ? skMes.toFixed(0) : "—"),
+        ]),
+
+        el("h3", { class: "consumo-sub" }, ["Proyección estimada para llenarse"]),
+        el("div", { class: "consumo-datos" }, [
+          consumoDato("Fotos (Storage)", textoMeses(mesesStorage)),
+          consumoDato("Base de datos", textoMeses(mesesBd)),
+        ]),
+
+        el("h3", { class: "consumo-sub" }, ["SK creados por mes"]),
+        el(
+          "div",
+          { class: "consumo-meses" },
+          (sk.porMes || []).length
+            ? sk.porMes.map((m) => {
+                const [anio, mm] = String(m.mes).split("-");
+                return el("div", { class: "consumo-mes" }, [
+                  el("strong", {}, [String(m.total)]),
+                  el("span", {}, [`${MESES_CORTOS[Number(mm) - 1] || mm} ${anio}`]),
+                ]);
+              })
+            : [el("p", { class: "hint" }, ["Sin SK creados en los últimos 12 meses."])]
+        ),
+
+        el("h3", { class: "consumo-sub" }, ["Tablas más grandes"]),
+        el(
+          "div",
+          { class: "admin-member-list" },
+          (c.tablas || []).map((t) =>
+            el("div", { class: "admin-member-row" }, [el("div", {}, [t.tabla]), el("div", { class: "hint" }, [formatBytes(t.bytes)])])
+          )
+        ),
+
+        el("p", { class: "hint consumo-nota" }, [
+          "Nota: la proyección usa el promedio de SK por mes y el peso promedio actual de las fotos; es una estimación, no un compromiso. " +
+            "Los límites son los del plan Free (500 MB de base de datos y 1 GB de archivos). No incluye Egress, usuarios activos ni logs: " +
+            "esos solo se ven en el panel de Supabase. Generado: " + formatDate(c.generadoEn) + ".",
+        ]),
+      ]);
+      body.replaceWith(nuevo);
+    })
+    .catch((err) => {
+      const sinConexion = /failed to fetch|networkerror|load failed/i.test(err?.message || "");
+      body.replaceWith(
+        el("p", { class: "hint", style: "color:#991b1b" }, [
+          sinConexion
+            ? "Esta función todavía no está disponible en el servidor. Avisa a TI (Jesús)."
+            : err.message || "No se pudo cargar el consumo.",
+        ])
+      );
+    });
+}
+
+function consumoDato(etiqueta, valor) {
+  return el("div", { class: "consumo-dato" }, [el("span", { class: "hint" }, [etiqueta]), el("strong", {}, [valor])]);
+}
+
 function openHistorialRolModal() {
   const body = el("div", { class: "skeleton", style: "height:120px" });
   const overlayRef = openModal("Historial de cambios de rol", body, [
@@ -1476,7 +1612,7 @@ function openHistorialRolModal() {
 const MESES_ZIP = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"];
 
 function fechaCreacionSK(k) {
-  const d = new Date(k.creadoEn || k.fechaId || "");
+  const d = parseFechaLocal(k.creadoEn || k.fechaId || "");
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
@@ -1701,7 +1837,7 @@ async function exportarExcel() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `ShortKaizen_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    a.download = `ShortKaizen_${fechaLocalISO()}.xlsx`;
     document.body.appendChild(a);
     a.click();
     a.remove();

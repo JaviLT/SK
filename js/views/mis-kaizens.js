@@ -22,7 +22,7 @@
 // equipo, y `GET /kaizens` solo le entrega los suyos.
 // ============================================================================
 
-import { el, formatDate, shortId } from "../utils.js";
+import { el, formatDate, shortId, parseFechaLocal } from "../utils.js";
 import { api } from "../api.js";
 import { state, setState } from "../state.js";
 import { claveEquipo } from "../lib/historico-sk.js";
@@ -223,7 +223,7 @@ function alcanceParaUsuario() {
 // ---- Periodo ----------------------------------------------------------------
 
 function fechaCreacion(k) {
-  const d = new Date(k.creadoEn || k.fechaId || "");
+  const d = parseFechaLocal(k.creadoEn || k.fechaId || "");
   return Number.isNaN(d.getTime()) ? null : d;
 }
 

@@ -15,6 +15,8 @@
 
 import { CONFIG } from "../config.js";
 
+import { parseFechaLocal } from "../utils.js";
+
 let cache = null;
 
 export async function cargarHistorico() {
@@ -71,7 +73,7 @@ export function conteoEquipoMes(historico, kaizens, nombreEquipo, anio, mes) {
   const clave = claveEquipo(nombreEquipo);
   return kaizens.filter((k) => {
     if (k.status !== "done" || !k.fechaImpl || claveEquipo(k.equipo) !== clave) return false;
-    const d = new Date(k.fechaImpl);
+    const d = parseFechaLocal(k.fechaImpl);
     return d.getFullYear() === anio && d.getMonth() + 1 === mes;
   }).length;
 }
