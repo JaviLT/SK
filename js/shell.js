@@ -16,9 +16,10 @@
 
 import { api } from "./api.js";
 import { setState } from "./state.js";
-import { toast } from "./utils.js";
+import { toast, el } from "./utils.js";
 import { CONFIG } from "./config.js";
 import { getTheme, toggleTheme } from "./theme.js";
+import { pendientesDe } from "./lib/pendientes.js";
 
 // Cada tab: a qué página apunta y qué roles pueden verla. `roles: null` = todos.
 const NAV_ITEMS = [
@@ -64,6 +65,51 @@ export async function esAprobadorDeAlgunEquipo(user) {
   } catch {
     return leerCacheAprobador(user.nomina) ?? false;
   }
+}
+
+// ---- Contador de Solicitudes pendientes en el menú ----
+// Pedido de Javier (dic. 2026): el botón "Solicitudes" muestra cuántos SK
+// esperan la firma de la persona; si no hay ninguno, solo el texto.
+const CLAVE_PENDIENTES = "sk_n_pendientes";
+
+/** Pinta (o quita, si es 0) el globo con el número en el botón Solicitudes. */
+export function actualizarContadorSolicitudes(n) {
+  const total = Number(n) || 0;
+  try { sessionStorage.setItem(CLAVE_PENDIENTES, String(total)); } catch { /* se ignora */ }
+  document.querySelectorAll('[data-nav="solicitudes"]').forEach((nodo) => {
+    nodo.querySelector(".nav-contador")?.remove();
+    nodo.removeAttribute("data-pendientes");
+    if (total > 0) {
+      const texto = total > 99 ? "99+" : String(total);
+      nodo.setAttribute("data-pendientes", String(total));
+      nodo.appendChild(el("span", { class: "nav-contador", "aria-label": `${total} solicitudes pendientes`, title: `${total} pendiente(s)` }, [texto]));
+    }
+  });
+}
+
+let sondeoContador = null;
+let consultandoContador = false;
+const INTERVALO_CONTADOR_MS = 60000; // revisa cada minuto mientras la pestaña está visible
+
+async function cargarContadorSolicitudes(user) {
+  if (consultandoContador) return;
+  consultandoContador = true;
+  try {
+    const kaizens = await api.getKaizens();
+    actualizarContadorSolicitudes(pendientesDe(user, kaizens).length);
+  } catch { /* sin conexión o sin permiso: se deja lo último que se mostró */ }
+  finally { consultandoContador = false; }
+}
+
+// Actualización automática del contador (sin recargar la página): consulta
+// cada minuto si la pestaña está visible y también al volver a ella.
+function iniciarSondeoContador(user) {
+  if (sondeoContador) return;
+  const puedeVer = () => puedeAprobar(user) || leerCacheAprobador(user.nomina) === true;
+  const revisar = () => { if (!document.hidden && puedeVer()) cargarContadorSolicitudes(user); };
+  sondeoContador = setInterval(revisar, INTERVALO_CONTADOR_MS);
+  document.addEventListener("visibilitychange", revisar);
+  window.addEventListener("focus", revisar);
 }
 
 /** ¿Puede ver la pestaña Solicitudes? Por rol, o por ser Aprobador 2/3. */
@@ -117,7 +163,7 @@ function buildChrome(user, page) {
   buildVersionBar();
 
   const nameEl = document.getElementById("user-chip-name");
-  if (nameEl) nameEl.textContent = user.nombre;
+  if (nameEl) { nameEl.textContent = user.nombre; nameEl.title = user.nombre; }
   // Pedido de Javier (sept. 2026): el chip ya no muestra el rol del
   // sistema — muestra el equipo al que pertenece (`user.equipo`, ver
   // contrato de /auth/login en api.js). Si no pertenece a ningún equipo
@@ -148,9 +194,21 @@ function buildChrome(user, page) {
   // retrasar la carga de la página.
   const cacheado = leerCacheAprobador(user.nomina);
   mostrarNav({ solicitudes: cacheado === true });
+  // Contador de Solicitudes: se pinta de inmediato con el último valor y se
+  // actualiza en segundo plano (solo si la persona puede ver Solicitudes).
+  if (page !== "cambiar-password") {
+    try {
+      const guardado = Number(sessionStorage.getItem(CLAVE_PENDIENTES));
+      if (guardado > 0 && (puedeAprobar(user) || cacheado === true)) actualizarContadorSolicitudes(guardado);
+    } catch { /* se ignora */ }
+    if (puedeAprobar(user)) cargarContadorSolicitudes(user);
+    iniciarSondeoContador(user);
+  }
   if (!puedeAprobar(user)) {
     esAprobadorDeAlgunEquipo(user).then((esAprobador) => {
       if (esAprobador !== (cacheado === true)) mostrarNav({ solicitudes: esAprobador });
+      if (esAprobador && page !== "cambiar-password") cargarContadorSolicitudes(user);
+      if (!esAprobador) actualizarContadorSolicitudes(0);
     });
   }
 
@@ -220,7 +278,7 @@ function buildVersionBar() {
   const bar = document.createElement("div");
   bar.id = "version-bar";
   bar.className = "version-bar";
-  bar.textContent = `Short Kaizen v${CONFIG.APP_VERSION}` + (CONFIG.APP_BUILD ? ` · ${CONFIG.APP_BUILD}` : "");
+  bar.textContent = `Zubex Industrial S.A. de C.V. · Short Kaizen v${CONFIG.APP_VERSION}` + (CONFIG.APP_BUILD ? ` · ${CONFIG.APP_BUILD}` : "");
   bar.title = "Versión de la aplicación en ejecución";
   document.body.appendChild(bar);
 }

@@ -21,7 +21,7 @@
 // css/views.css) sale a tamaño real, sin menús ni controles.
 // ============================================================================
 
-import { el, formatDate, parseFechaLocal } from "../utils.js";
+import { el, formatDate, formatDateTime, parseFechaLocal } from "../utils.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { META_SK_POR_EQUIPO_MES } from "../lib/mock-backend.js";
@@ -41,6 +41,8 @@ const COLORES_DEPTO = [
   [/mantenimiento/, "#0e7490"],
   [/impresi/, "#b91c1c"],
   [/bolseo/, "#15803d"],
+  [/corrugado/, "#3730a3"],
+  [/refilado/, "#0369a1"],
 ];
 const COLORES_RESTO = ["#4f5fd5", "#227EF6", "#64748b", "#94a3b8", "#0D18A8"];
 
@@ -202,6 +204,11 @@ function paint(view, datos) {
   );
 
   view.appendChild(el("div", { class: "gemba-scale" }, [buildHoja(r, datos)]));
+  view.appendChild(
+    el("p", { class: "methodology-note gemba-nota" }, [
+      `Nota metodológica: SK implementados = histórico de Mejora Continua cuando el mes tiene dato (enero–octubre 2026); de lo contrario, SK con estatus "Aceptado" según su fecha de implementación. Meta: ${META_SK_POR_EQUIPO_MES} SK por equipo al mes. Los pendientes se cuentan a la fecha, en el departamento de quien creó el SK. Generado: ${formatDateTime(new Date())} · Zubex Industrial S.A. de C.V.`,
+    ])
+  );
   ajustarEscala(view);
 }
 
@@ -223,7 +230,7 @@ function buildHoja(r, datos) {
   return el("div", { class: `gemba-sheet ${densidad}` }, [
     // Encabezado
     el("div", { class: "gemba-header" }, [
-      el("div", { class: "gemba-logo" }, [el("img", { src: "assets/logo-mark.png", alt: "Short Kaizen" })]),
+      el("img", { class: "gemba-logo", src: "assets/Zubex_Blanco_Logo.svg", alt: "Zubex" }),
       el("div", { class: "gemba-titulos" }, [el("h2", {}, ["GEMBA 4 — Resultados SK"]), el("p", {}, ["Avance por departamento vs. meta"])]),
       el("div", { class: "gemba-periodo" }, [`Periodo: ${MESES[mesSel - 1]} ${anioSel}`]),
     ]),

@@ -14,30 +14,27 @@
 }
 .brand{ display: flex; align-items: center; gap: var(--sp-3); flex-shrink: 0; text-decoration: none; }
 .brand:hover{ text-decoration: none; }
-.brand-mark{
-  width: 36px; height: 36px; border-radius: var(--radius-sm);
-  /* Siempre azul de marca (no --zx-heading): vive sobre el topbar, que es
-     azul en ambos temas, no sobre una superficie que se invierta. */
-  background: var(--zx-white); color: var(--zx-blue);
-  display: flex; align-items: center; justify-content: center;
-  font-weight: 700; font-size: var(--fs-sm);
-  padding: 3px;
-}
-.brand-mark img{ width: 100%; height: 100%; object-fit: contain; display: block; }
-.brand-text{ display: flex; flex-direction: column; line-height: 1.15; }
-.brand-text strong{ color: var(--zx-white); font-size: var(--fs-base); font-weight: 700; }
-.brand-text span{ color: #c7d5ff; font-size: var(--fs-xs); font-weight: 300; }
+/* Logo oficial de Zubex (blanco sobre el azul de marca #0D18A8): archivo sin
+   modificar, mínimo 54 px de alto, proporción original. */
+.brand-logo{ height: 54px; width: auto; display: block; }
+.brand-sep{ width: 1px; height: 34px; background: rgba(255,255,255,.35); }
+.brand-app{ color: var(--zx-white); font-size: var(--fs-md); font-weight: 700; white-space: nowrap; }
+@media (max-width: 1560px){ .brand-sep, .brand-app{ display: none; } }
+/* Con el logo oficial a 54 px de alto el menú de 6 pestañas (mc/admin) necesita
+   más aire en pantallas medianas: menos separación y relleno. */
+@media (max-width: 1440px){ .topbar-inner{ gap: var(--sp-3); } .tab{ padding: var(--sp-2) 10px; } .topbar-actions{ gap: var(--sp-2); } }
+@media (max-width: 1440px){ #user-chip-name{ display: block; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+@media (max-width: 1400px){ .tab{ padding: var(--sp-2) 8px; font-size: 12.5px; } .user-chip-info small{ display: none; } .topbar-inner{ padding: 0 var(--sp-3); } #user-chip-name{ max-width: 120px; } }
 
 /* Barra de versión, fija al pie de pantalla. */
 .version-bar{
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
   text-align: center;
-  /* Fondo fijo oscuro en ambos temas (no usa --gray-900: ese token se
-     invierte en modo oscuro y quedaría casi blanco, perdiendo contraste
-     con el texto claro de esta barra). */
-  background: #0f172a; color: #9aa5c0;
-  font-size: 10px; font-weight: 400; letter-spacing: .02em;
-  padding: 2px var(--sp-3);
+  /* Pie institucional: fondo #f8fafc (modo oscuro: el fondo de página). */
+  background: var(--zx-page-bg); color: var(--gray-500);
+  border-top: 1px solid var(--gray-200);
+  font-size: 11px; font-weight: 400; letter-spacing: .02em;
+  padding: 3px var(--sp-3);
   pointer-events: none;
 }
 
@@ -52,7 +49,7 @@
   white-space: nowrap; /* con 6 pestañas (mc/admin) el texto no debe partirse en 2 líneas */
 }
 @media (max-width: 1360px){ .tab{ padding: var(--sp-2) var(--sp-3); } }
-@media (max-width: 1180px){ .brand-text{ display: none; } .tab{ padding: var(--sp-2) 10px; font-size: 13px; } .user-chip-info small{ display: none; } }
+@media (max-width: 1180px){ .tab{ padding: var(--sp-2) 10px; font-size: 13px; } .user-chip-info small{ display: none; } }
 .tab:hover{ background: rgba(255,255,255,.08); color: var(--zx-white); text-decoration: none; }
 .tab.active{ background: var(--zx-white); color: var(--zx-blue); } /* siempre azul de marca: vive sobre el topbar, azul en ambos temas */
 /* Bug real (encontrado sept. 2026): `.tab{ display: inline-flex }` es una
@@ -268,7 +265,10 @@
 .upload-box:hover{ border-color: var(--zx-blue-accent); background: var(--zx-highlight); }
 .upload-box.has-image{ padding: 0; border-style: solid; overflow: hidden; }
 .upload-box.is-invalid{ border-color: #991b1b; background: #fef2f2; color: #991b1b; }
-.upload-box.has-image img{ width: 100%; max-height: 220px; object-fit: cover; }
+/* La vista previa muestra la imagen COMPLETA (sin recortar), ajustada al recuadro
+   y centrada; en pantallas anchas el recuadro es más alto para verla mejor. */
+.upload-box.has-image img{ display: block; width: 100%; height: 240px; object-fit: contain; background: var(--gray-50); }
+@media (min-width: 900px){ .upload-box.has-image img{ height: 300px; } }
 
 /* ============ Firma digital ============ */
 .sig-pad-wrap{
@@ -367,3 +367,14 @@
 .filtro-chip{ background: transparent; border: 1.5px solid var(--zx-blue); color: var(--zx-heading); border-radius: 999px; padding: 4px 14px; font-size: var(--fs-sm); cursor: pointer; font-family: inherit; }
 .filtro-chip:hover{ background: var(--zx-highlight); }
 .filtro-chip.is-active{ background: var(--zx-blue); color: var(--zx-white); }
+
+/* Globo con el número de solicitudes pendientes (botón Solicitudes). Sin
+   pendientes no se crea el elemento: solo queda el texto. */
+.tab[data-nav="solicitudes"], .mobile-nav-btn[data-nav="solicitudes"]{ position: relative; }
+.nav-contador{
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 20px; height: 20px; padding: 0 6px; margin-left: 8px;
+  border-radius: 999px; background: #991b1b; color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 1;
+}
+.mobile-nav-btn .nav-contador{ position: absolute; top: 4px; left: calc(50% + 6px); margin-left: 0; min-width: 18px; height: 18px; font-size: 10px; }

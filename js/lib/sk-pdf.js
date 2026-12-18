@@ -27,14 +27,14 @@ export async function construirPdfSK(k) {
 
   // ---- Encabezado azul ----
   rectRelleno(doc, 30, 24, 732, 42, C.azul);
-  rectRelleno(doc, 36, 29, 32, 32, C.blanco);
+  // Logo oficial de Zubex en blanco sobre el azul de marca (archivo sin modificar).
   if (logoDataUrl) {
-    try { doc.addImage(logoDataUrl, "PNG", 39, 32, 26, 26); } catch { /* sin logo */ }
+    try { doc.addImage(logoDataUrl, "PNG", 38, 33, LOGO_PDF_ALTO * (465.13 / 119.5), LOGO_PDF_ALTO); } catch { /* sin logo */ }
   }
   doc.setTextColor(...C.blanco);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(17);
-  doc.text("Short Kaizen", 80, 51);
+  doc.text("Short Kaizen", 160, 51);
 
   // Bloque de control del formato (Sistema / Formato / Fecha / Clave / Revisión)
   doc.setFontSize(6.5);
@@ -293,22 +293,19 @@ function loadJsPDF() {
   });
 }
 
+const LOGO_PDF_ALTO = 24; // pt (el logo oficial pide mínimo 29 pt de ANCHO en impresión: aquí mide ~93 pt)
 let logoDataUrlCache = null;
-/** Convierte assets/logo-mark.png a dataURL para poder incrustarlo con jsPDF. */
+/** Convierte assets/Zubex_Blanco_Logo.svg (logo oficial, sin editar) a PNG con
+ *  fondo transparente para incrustarlo con jsPDF. */
 function loadLogoDataUrl() {
   if (logoDataUrlCache) return Promise.resolve(logoDataUrlCache);
   return new Promise((resolve) => {
     const img = new Image();
-    img.crossOrigin = "anonymous";
     img.onload = () => {
       try {
         const canvas = document.createElement("canvas");
-        // El logo se dibuja a 26 pt: se reduce a 160 px para que cada PDF no
-        // pese ~2 MB (jsPDF incrusta el PNG sin comprimir) — importa sobre todo
-        // en la descarga mensual en ZIP, con decenas de PDF.
-        const lado = Math.min(160, img.width);
-        canvas.width = lado;
-        canvas.height = Math.round((img.height * lado) / img.width);
+        canvas.width = 560; // suficiente para 93 pt de ancho; el fondo transparente mantiene el PNG pequeño
+        canvas.height = Math.round((560 * 119.5) / 465.13);
         canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
         logoDataUrlCache = canvas.toDataURL("image/png");
         resolve(logoDataUrlCache);
@@ -317,6 +314,6 @@ function loadLogoDataUrl() {
       }
     };
     img.onerror = () => resolve(null);
-    img.src = "assets/logo-mark.png";
+    img.src = "assets/Zubex_Blanco_Logo.svg";
   });
 }

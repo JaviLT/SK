@@ -22,7 +22,8 @@
 // equipo, y `GET /kaizens` solo le entrega los suyos.
 // ============================================================================
 
-import { el, formatDate, shortId, parseFechaLocal } from "../utils.js";
+import { el, formatDate, formatDateTime, shortId, parseFechaLocal, fechaLocalISO } from "../utils.js";
+import { CONFIG } from "../config.js";
 import { api } from "../api.js";
 import { state, setState } from "../state.js";
 import { claveEquipo } from "../lib/historico-sk.js";
@@ -273,17 +274,30 @@ function paint(container) {
   if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
 
   const alcance = alcanceParaUsuario();
-  const kaizensPeriodo = alcance.kaizensVisibles.filter(enPeriodo);
+  // Los KPIs siguen a la gráfica: al elegir un departamento o equipo (drill-down)
+  // se filtran solo a los SK de esa selección.
+  const kaizensPeriodo = filtrarPorRuta(alcance.kaizensVisibles.filter(enPeriodo));
+  const seleccion = etiquetaSeleccion();
+  nombreSeleccion = seleccion;
 
   view.appendChild(
     el("div", { class: "view-header" }, [
-      el("div", {}, [el("h1", {}, [alcance.titulo]), el("p", {}, [`${alcance.subtitulo || "Short Kaizen creados"} — ${nombrePeriodo()}`])]),
-      buildSelectorPeriodo(container),
+      el("div", {}, [el("h1", {}, [alcance.titulo]), el("p", {}, [`${alcance.subtitulo || "Short Kaizen creados"} — ${nombrePeriodo()}${seleccion ? ` · ${seleccion}` : ""}`])]),
+      el("div", { class: "mk-header-acciones" }, [
+        buildSelectorPeriodo(container),
+        el("button", { class: "btn btn-outline mk-imprimir", type: "button", title: "Imprimir los KPI y la gráfica con los filtros aplicados", onclick: () => imprimirReporte(alcance, kaizensPeriodo) }, ["🖨 Imprimir"]),
+      ]),
     ])
   );
 
   view.appendChild(buildStatsRow(kaizensPeriodo));
   view.appendChild(buildGraficaCard(container, alcance));
+  view.appendChild(
+    el("p", { class: "methodology-note" }, [
+      "Nota metodológica: los indicadores cuentan los Short Kaizen creados en el periodo elegido (por fecha de creación) según su estatus actual, dentro del alcance de tu perfil; la gráfica cuenta solo los SK aceptados (con todas las aprobaciones). Al elegir un departamento o equipo en la gráfica, los indicadores se filtran a esa selección. ",
+      `Generado: ${formatDateTime(new Date())}.`,
+    ])
+  );
 
   // Al volver desde el detalle se reabre el popup con su filtro (y el periodo).
   if (!popupRestaurado) {
@@ -293,9 +307,37 @@ function paint(container) {
       anioSel = guardado.anio;
       mesSel = guardado.mes;
       paint(container);
-      abrirPopupLista(alcance.kaizensVisibles.filter(enPeriodo), guardado.filtro);
+      abrirPopupLista(filtrarPorRuta(alcance.kaizensVisibles.filter(enPeriodo)), guardado.filtro);
     }
   }
+}
+
+// ---- Filtro de los KPIs según la selección de la gráfica ----
+let nombreSeleccion = "";
+
+function etiquetaSeleccion() {
+  const ultimo = rutaGrafica[rutaGrafica.length - 1];
+  if (!ultimo) return "";
+  if (ultimo.tipo === "equipo") {
+    const eq = ultimo.valor === SIN_EQUIPO ? "Sin equipo" : ultimo.valor;
+    return ultimo.depto ? `${eq} (${ultimo.depto})` : eq;
+  }
+  return ultimo.valor;
+}
+
+// Misma regla de departamento que usa la gráfica (depto de quien creó el SK).
+function filtrarPorRuta(kaizens) {
+  const ultimo = rutaGrafica[rutaGrafica.length - 1];
+  if (!ultimo) return kaizens;
+  if (ultimo.tipo === "equipo" && ultimo.valor !== SIN_EQUIPO) {
+    return kaizens.filter((k) => k.equipo && claveEquipo(k.equipo) === claveEquipo(ultimo.valor));
+  }
+  const { tablero, equipos, departamentos } = datosGrafica;
+  const deptoDe = crearResolvedorDeptoCreador(equipos, departamentos, tablero);
+  const deptoBuscado = ultimo.tipo === "equipo" ? ultimo.depto : ultimo.valor;
+  const delDepto = (k) => { const d = deptoDe(k); return d && claveEquipo(d) === claveEquipo(deptoBuscado); };
+  if (ultimo.tipo === "equipo") return kaizens.filter((k) => !k.equipo && delDepto(k)); // "Sin equipo" del depto
+  return kaizens.filter(delDepto);
 }
 
 // ---- Navegación al detalle y estado del popup ----
@@ -345,7 +387,7 @@ function abrirPopupLista(kaizens, filtroInicial = "todos") {
 
   const overlay = el("div", { class: "modal-overlay" }, [
     el("div", { class: "modal modal-lg", role: "dialog", "aria-modal": "true" }, [
-      el("div", { class: "modal-head" }, [el("h3", {}, [`Short Kaizen — ${nombrePeriodo()}`]), cerrarBtn]),
+      el("div", { class: "modal-head" }, [el("h3", {}, [`Short Kaizen — ${nombrePeriodo()}${nombreSeleccion ? ` · ${nombreSeleccion}` : ""}`]), cerrarBtn]),
       chips,
       lista,
     ]),
@@ -383,14 +425,18 @@ function abrirPopupLista(kaizens, filtroInicial = "todos") {
   pintar();
 }
 
-function buildStatsRow(kaizens) {
+function contarKpis(kaizens) {
   const grupos = kaizens.map((k) => estadoKaizen(k).grupo);
-  const counts = {
+  return {
     total: kaizens.length,
     pendientes: grupos.filter((g) => g === "pendiente").length,
     aceptados: grupos.filter((g) => g === "aceptado").length,
     rechazados: grupos.filter((g) => g === "rechazado").length,
   };
+}
+
+function buildStatsRow(kaizens) {
+  const counts = contarKpis(kaizens);
   // [etiqueta, valor, filtro con el que se abre el popup]
   const items = [
     ["Short Kaizen creados", counts.total, "todos"],
@@ -448,6 +494,8 @@ const COLORES_DEPTO = [
   [/mantenimiento/, "#0e7490"],
   [/impresi/, "#b91c1c"],
   [/bolseo/, "#15803d"],
+  [/corrugado/, "#3730a3"],
+  [/refilado/, "#0369a1"],
 ];
 const COLOR_MARCA = "#0D18A8";
 const COLOR_DEPTO_RESTO = ["#4f5fd5", "#227EF6", "#64748b", "#94a3b8", "#0D18A8"];
@@ -615,7 +663,7 @@ async function dibujarGrafica(canvas, nivel, container) {
     afterDatasetsDraw(chart) {
       const { ctx } = chart;
       ctx.save();
-      ctx.font = "600 12px Poppins, 'Segoe UI', sans-serif";
+      ctx.font = "600 12px 'Lab Grotesque', Poppins, 'Segoe UI', sans-serif";
       ctx.fillStyle = getComputedStyle(document.body).color || "#1f2937";
       ctx.textAlign = "center";
       chart.getDatasetMeta(0).data.forEach((bar, i) => ctx.fillText(String(nivel.bars[i].value), bar.x, bar.y - 6));
@@ -661,6 +709,118 @@ async function dibujarGrafica(canvas, nivel, container) {
     console.error("[mis-kaizens] Error al dibujar la gráfica:", err);
     canvas.replaceWith(el("p", { class: "hint" }, ["No se pudo dibujar la gráfica."]));
   }
+}
+
+// ---- Impresión: KPI + gráfica con los filtros aplicados (periodo y selección) ----
+// Se arma una hoja aparte (visible solo al imprimir) con colores legibles en
+// papel, sin importar el tema claro/oscuro de la pantalla. La gráfica se dibuja
+// en un canvas fuera de pantalla y se inserta como imagen.
+async function imagenGraficaImpresion(nivel) {
+  if (!nivel.bars.length) return null;
+  const Chart = await loadChartJs();
+  const canvas = document.createElement("canvas");
+  canvas.width = 1400;
+  canvas.height = 520;
+  const colores = nivel.bars.map((b) => b.color || nivel.color || COLOR_MARCA);
+  const valorEncima = {
+    id: "valorEncimaImpresion",
+    afterDatasetsDraw(chart) {
+      const { ctx } = chart;
+      ctx.save();
+      ctx.font = "600 15px 'Lab Grotesque', Poppins, 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#0f172a";
+      ctx.textAlign = "center";
+      chart.getDatasetMeta(0).data.forEach((bar, i) => ctx.fillText(String(nivel.bars[i].value), bar.x, bar.y - 8));
+      ctx.restore();
+    },
+  };
+  const fondoBlanco = {
+    id: "fondoBlanco",
+    beforeDraw(chart) {
+      const { ctx } = chart;
+      ctx.save();
+      ctx.globalCompositeOperation = "destination-over";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, chart.width, chart.height);
+      ctx.restore();
+    },
+  };
+  const chart = new Chart(canvas.getContext("2d"), {
+    type: "bar",
+    data: { labels: nivel.bars.map((b) => b.label), datasets: [{ data: nivel.bars.map((b) => b.value), backgroundColor: colores, borderRadius: 4, maxBarThickness: 64 }] },
+    options: {
+      responsive: false,
+      animation: false,
+      layout: { padding: { top: 26 } },
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      scales: {
+        y: { beginAtZero: true, ticks: { precision: 0, color: "#334155", font: { size: 13 } }, grid: { color: "#e2e8f0" }, title: { display: true, text: "SK aceptados", color: "#334155", font: { size: 13 } } },
+        x: { grid: { display: false }, ticks: { autoSkip: false, maxRotation: 50, color: "#334155", font: { size: 12 }, callback(v) { const l = this.getLabelForValue(v); return l.length > 24 ? `${l.slice(0, 23)}…` : l; } } },
+      },
+    },
+    plugins: [fondoBlanco, valorEncima],
+  });
+  const dataUrl = canvas.toDataURL("image/png");
+  chart.destroy();
+  return dataUrl;
+}
+
+async function imprimirReporte(alcance, kaizensPeriodo) {
+  const user = state.user || {};
+  const counts = contarKpis(kaizensPeriodo);
+  const nivel = barrasDeGrafica(alcance);
+  let img = null;
+  try {
+    img = await imagenGraficaImpresion(nivel);
+  } catch (err) {
+    console.error("[mis-kaizens] No se pudo preparar la gráfica para imprimir:", err);
+  }
+  const hoy = new Date();
+  const generado = `${formatDate(fechaLocalISO(hoy))} ${String(hoy.getHours()).padStart(2, "0")}:${String(hoy.getMinutes()).padStart(2, "0")}`;
+  const seleccion = etiquetaSeleccion();
+  const kpis = [
+    ["Short Kaizen creados", counts.total, "#0D18A8"],
+    ["Pendientes de aprobación", counts.pendientes, "#0D18A8"],
+    ["Aceptados", counts.aceptados, "#166534"],
+    ["Rechazados", counts.rechazados, "#991b1b"],
+  ];
+  const hoja = el("div", { class: "mk-print-sheet" }, [
+    el("div", { class: "mk-print-head" }, [
+      el("img", { src: "assets/Zubex_Blanco_Logo.svg", alt: "Zubex", class: "mk-print-logo" }),
+      el("div", {}, [
+        el("div", { class: "mk-print-title" }, ["Short Kaizen — Resumen"]),
+        el("div", { class: "mk-print-sub" }, [alcance.titulo]),
+      ]),
+    ]),
+    el("div", { class: "mk-print-filtros" }, [
+      el("span", {}, [el("b", {}, ["Periodo: "]), nombrePeriodo()]),
+      el("span", {}, [el("b", {}, ["Selección: "]), seleccion || "Todos"]),
+    ]),
+    el("div", { class: "mk-print-kpis" }, kpis.map(([label, valor, color]) =>
+      el("div", { class: "mk-print-kpi" }, [el("div", { class: "mk-print-kpi-label" }, [label]), el("div", { class: "mk-print-kpi-valor", style: `color:${color}` }, [String(valor)])])
+    )),
+    el("div", { class: "mk-print-grafica" }, [
+      el("div", { class: "mk-print-grafica-titulo" }, [`SK aceptados — ${nivel.titulo}`]),
+      img ? el("img", { src: img, alt: "Gráfica de SK aceptados" }) : el("p", {}, ["No hay datos para mostrar en la gráfica."]),
+    ]),
+    el("div", { class: "mk-print-nota" }, [
+      "Nota metodológica: los indicadores cuentan los Short Kaizen creados en el periodo (por fecha de creación) según su estatus actual; la gráfica cuenta solo los SK aceptados. La selección indica el departamento o equipo elegido en la gráfica.",
+    ]),
+    el("div", { class: "mk-print-pie" }, [`Generado: ${generado} · ${user.nombre || user.nomina || ""} · Zubex Industrial S.A. de C.V. · Short Kaizen v${CONFIG.APP_VERSION}`]),
+  ]);
+
+  const limpiar = () => {
+    window.removeEventListener("afterprint", limpiar);
+    document.body.classList.remove("mk-printing");
+    hoja.remove();
+  };
+  window.addEventListener("afterprint", limpiar);
+  document.body.appendChild(hoja);
+  document.body.classList.add("mk-printing");
+  // Deja que el navegador pinte la hoja (y cargue el logo) antes de abrir el diálogo.
+  const logo = hoja.querySelector("img");
+  if (logo && !logo.complete) await new Promise((r) => { logo.onload = r; logo.onerror = r; });
+  setTimeout(() => window.print(), 50);
 }
 
 function buildList(kaizens, onOpen) {

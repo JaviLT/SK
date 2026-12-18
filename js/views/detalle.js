@@ -66,7 +66,7 @@ function paint(view, k) {
         },
       }, ["← Volver"]),
       el("div", { class: "sk-report-banner" }, [
-        el("img", { src: "assets/logo-mark.png", alt: "Short Kaizen", class: "sk-report-logo" }),
+        el("img", { src: "assets/Zubex_Blanco_Logo.svg", alt: "Zubex", class: "sk-report-logo" }),
         el("div", {}, [
           el("h1", {}, [`SK-${shortId(k.id)}`]),
           el("p", {}, [`${k.equipo} · ${k.areaLinea || k.donde || "—"}`]),

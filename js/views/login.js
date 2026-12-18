@@ -77,12 +77,14 @@ export async function render(container) {
     : null;
 
   const card = el("div", { class: "login-card" }, [
-    el("img", { class: "login-logo", src: "assets/logo-mark.png", alt: "Short Kaizen" }),
-    el("h1", {}, [CONFIG.APP_NAME]),
-    el("p", { class: "sub" }, [CONFIG.COMPANY_NAME]),
-    errorBox,
-    form,
-    mockHint,
+    el("div", { class: "login-banner" }, [el("img", { class: "login-logo-zubex", src: "assets/Zubex_Blanco_Logo.svg", alt: "Zubex" })]),
+    el("div", { class: "login-body" }, [
+      el("h1", {}, [CONFIG.APP_NAME]),
+      el("p", { class: "sub" }, [CONFIG.COMPANY_NAME]),
+      errorBox,
+      form,
+      mockHint,
+    ]),
   ]);
 
   container.appendChild(el("div", { class: "login-screen" }, [card]));

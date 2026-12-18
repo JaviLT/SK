@@ -48,7 +48,7 @@
   --gray-900: #0f172a;
 
   /* Tipografía — fallback aprobado para HTML: Poppins → Segoe UI → sans-serif */
-  --font-base: 'Poppins', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-base: 'Lab Grotesque', 'Poppins', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
 
   /* Escala tipográfica */
   --fs-xs:   0.75rem;
@@ -79,7 +79,7 @@
   --shadow-lg: 0 12px 32px rgba(13, 24, 168, 0.14);
 
   /* Layout — fluido */
-  --topbar-h: 64px;
+  --topbar-h: 80px; /* el logo oficial lleva mínimo 54 px de alto + aire alrededor */
   --mobile-nav-h: 64px;
   --content-max: min(1680px, 96vw);
 

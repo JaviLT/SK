@@ -2,6 +2,31 @@
 
 Cada entrega sube la versión (`APP_VERSION` en `js/config.js`). La versión y la fecha de build se ven abajo en la app ("Short Kaizen vX.Y.Z · fecha") y en el nombre del zip, para confirmar que está publicada la más reciente.
 
+## 1.7.0 — 2026-12-18
+Imagen institucional de Zubex aplicada a toda la plataforma (skill "Imagen institucional Zubex", versión 3).
+- **Logo oficial:** el encabezado (menú superior, en todas las pantallas), el login y "cambiar contraseña" usan el logo oficial de Zubex en blanco sobre el azul de marca #0D18A8 (archivos oficiales de Mercadotecnia en `assets/`, sin modificar; 54 px de alto). Lo mismo en el banner del detalle del SK, la hoja de GEMBA 4, la hoja de impresión de Mis Kaizens y el PDF del formato MEJ-F-03. Junto al logo queda el nombre del producto "Short Kaizen". El menú superior sube de 64 a 80 px de alto para respetar el tamaño mínimo del logo; se ajustaron espacios y el nombre de usuario largo se recorta con "…" (nombre completo al pasar el cursor) para que las 6 pestañas de Mejora Continua/Administrador sigan cabiendo desde 1280 px.
+- **Pie institucional:** la barra inferior ahora dice "Zubex Industrial S.A. de C.V. · Short Kaizen vX.Y.Z · fecha" con fondo #f8fafc (modo oscuro: el fondo de página).
+- **Nota metodológica y fecha de generación:** se agregaron a Mis Kaizens, Todos los SK y GEMBA 4 (en pantalla; la hoja de GEMBA no la imprime); el Tablero general ya la tenía. La hoja de impresión y el Excel llevan su nota y "Generado".
+- **Tipografía:** la pila de fuentes pasa a "Lab Grotesque, Poppins, Segoe UI" (si la persona tiene Lab Grotesque instalada se usa; si no, Poppins como hasta ahora).
+- **Colores por categoría:** se agregaron Corrugado (#3730a3) y Refilado (#0369a1) a los colores fijos por departamento de las gráficas (Mis Kaizens y GEMBA 4). El resto de colores ya cumplía la paleta; no se cambiaron tipos de gráfica ni tarjetas KPI.
+- **Excel (`exportarExcel` en admin.js):** formato institucional — logo oficial en A1, título en azul Zubex, generado + nota metodológica, encabezado #0D18A8 con texto blanco, filas alternas #ECEDF8, fuente Calibri y fila de encabezado inmovilizada. Nota: ese botón ya no está conectado a ninguna pantalla; el formato queda listo por si se reactiva.
+- Se conservan el ícono SK de la pestaña y de la pantalla de carga (no son el logo de encabezado). Solo front.
+
+## 1.6.13 — 2026-12-18
+- Nuevo Kaizen: la vista previa de la foto/dibujo (antes y después) ahora muestra la imagen COMPLETA, sin recortarla: se ajusta al recuadro y se centra (antes se llenaba el recuadro y se cortaban los bordes, por ejemplo en una imagen cuadrada). Recuadro un poco más alto en pantallas anchas. Solo cambia la vista previa; la imagen que se envía ya iba completa. Solo front.
+
+## 1.6.12 — 2026-12-18
+- El contador de Solicitudes del menú se actualiza solo, sin recargar la página: revisa cada 60 segundos mientras la pestaña está visible (no consulta si está en segundo plano) y de inmediato al volver a la pestaña. Si alguien crea un SK que te toca aprobar, el número aparece en máximo 1 minuto. Solo front; la lista de la pantalla Solicitudes no se recarga sola (para no moverla mientras se revisa), se actualiza al entrar o al decidir un SK.
+
+## 1.6.11 — 2026-12-18
+- El botón "Solicitudes" del menú (escritorio y móvil) ahora muestra un globo rojo con el número de Short Kaizen pendientes de la firma de la persona; si no hay ninguno, no aparece nada y queda solo el texto. El número se calcula con la misma regla que la pantalla Solicitudes (nueva `js/lib/pendientes.js`, compartida), se actualiza en cada página y al aprobar/rechazar. Cambio solo en el front.
+
+## 1.6.10 — 2026-12-18
+- Mis Kaizens: nuevo botón "Imprimir" junto a los selectores de año y mes. Imprime una hoja carta horizontal con encabezado de marca, los filtros aplicados (periodo y departamento/equipo elegido en la gráfica), los 4 KPI y la gráfica de SK aceptados, con nota metodológica y fecha de generación. La gráfica se dibuja aparte con colores legibles en papel, aunque la pantalla esté en tema oscuro. Cambio solo en el front.
+
+## 1.6.9 — 2026-12-18
+- Mis Kaizens: los 4 KPI (creados, pendientes, aceptados, rechazados) ahora siguen a la gráfica. Al elegir un departamento (o un equipo dentro de un departamento, o "Sin equipo") los KPI se recalculan solo con los SK de esa selección; al regresar con "Atrás" o las migas vuelven al total. El subtítulo y el título del popup de "Ver listado" indican la selección activa. Mismo criterio de departamento que usa la gráfica (departamento de quien creó el SK). Cambio solo en el front.
+
 ## 1.6.8 — 2026-11-30
 - Se corrigió que la "Fecha de implementación" (y la de identificación) se mostraran un día antes en el detalle del SK. Causa: no era Supabase ni el formato guardado, sino la zona horaria en el front. (1) Al mostrar, una fecha "2026-11-30" se interpretaba como medianoche UTC y en México (UTC-6) aparecía como 29 de noviembre; ahora se interpreta como fecha local. (2) Al crear un SK, la fecha automática se sacaba con la hora UTC, así que los SK creados después de las 6 pm (hora de México) quedaban guardados con la fecha del día siguiente; ahora se toma de la hora local. Por eso solo fallaba en algunos SK.
 - Mismo ajuste en Dashboard, Gemba 4, Histórico, Todos los SK, Mis Kaizens, PDF, Excel (nombre del archivo) y agrupación por mes del Tablero (un SK del día 1 ya no cuenta en el mes anterior).

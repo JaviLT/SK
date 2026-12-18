@@ -58,10 +58,12 @@ export async function render(container) {
   );
 
   const card = el("div", { class: "login-card" }, [
-    el("img", { class: "login-logo", src: "assets/logo-mark.png", alt: "Short Kaizen" }),
-    el("h1", {}, ["Cambia tu contraseña"]),
-    el("p", { class: "sub" }, ["Es tu primer inicio de sesión — necesitas definir una contraseña propia antes de continuar."]),
-    form,
+    el("div", { class: "login-banner" }, [el("img", { class: "login-logo-zubex", src: "assets/Zubex_Blanco_Logo.svg", alt: "Zubex" })]),
+    el("div", { class: "login-body" }, [
+      el("h1", {}, ["Cambia tu contraseña"]),
+      el("p", { class: "sub" }, ["Es tu primer inicio de sesión — necesitas definir una contraseña propia antes de continuar."]),
+      form,
+    ]),
   ]);
 
   container.appendChild(el("div", { class: "login-screen" }, [card]));

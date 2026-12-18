@@ -11,7 +11,7 @@
 // regresar con "Volver" del detalle, se conservan los filtros.
 // ============================================================================
 
-import { el, formatDate, shortId, parseFechaLocal } from "../utils.js";
+import { el, formatDate, formatDateTime, shortId, parseFechaLocal } from "../utils.js";
 import { api } from "../api.js";
 import { state, setState } from "../state.js";
 import { claveEquipo } from "../lib/historico-sk.js";
@@ -241,6 +241,12 @@ function paint(view, kaizens, departamentos, ctx) {
       ])
     );
   }
+
+  view.appendChild(
+    el("p", { class: "methodology-note" }, [
+      `Nota metodológica: lista de los Short Kaizen dentro del alcance de tu perfil, con su estatus actual; los filtros de mes y año usan la fecha de creación del SK. Generado: ${formatDateTime(new Date())}.`,
+    ])
+  );
 }
 
 export function unmount() {}

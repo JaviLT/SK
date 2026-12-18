@@ -15,9 +15,13 @@
   background: var(--zx-surface);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
-  padding: var(--sp-8) var(--sp-6);
+  padding: 0; overflow: hidden;
   max-width: 380px; width: 100%;
 }
+/* Franja azul de marca con el logo oficial en blanco (igual en modo claro y oscuro). */
+.login-banner{ background: var(--zx-blue); display: flex; justify-content: center; padding: var(--sp-6) var(--sp-5); }
+.login-logo-zubex{ height: 54px; width: auto; display: block; }
+.login-body{ padding: var(--sp-6); }
 .login-mark{
   width: 48px; height: 48px; border-radius: var(--radius-md);
   background: var(--zx-blue); color: var(--zx-white);
@@ -172,11 +176,7 @@
 }
 .sk-report-banner h1, .sk-report-banner p{ color: var(--zx-white); margin: 0; }
 .sk-report-banner p{ color: #c7d5ff; }
-.sk-report-logo{
-  width: 46px; height: 46px; flex-shrink: 0;
-  background: var(--zx-white); border-radius: var(--radius-sm);
-  padding: 4px; object-fit: contain;
-}
+.sk-report-logo{ height: 54px; width: auto; flex-shrink: 0; display: block; } /* logo oficial blanco sobre azul */
 .sk-report-banner > div:nth-child(2){ flex: 1; }
 .sk-export-btn{ flex-shrink: 0; }
 /* Datos de control del formato (MEJ-F-03), a la izquierda del botón Exportar PDF.
@@ -330,8 +330,7 @@
   -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
 .gemba-header{ background: #0D18A8; color: #fff; display: flex; align-items: center; gap: 18px; padding: 0 28px; height: 78px; flex: 0 0 auto; }
-.gemba-logo{ background: #fff; border-radius: 10px; width: 52px; height: 52px; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
-.gemba-logo img{ width: 44px; height: 44px; }
+.gemba-logo{ height: 54px; width: auto; flex: 0 0 auto; display: block; } /* logo oficial blanco sobre el azul de marca */
 .gemba-titulos{ flex: 1; min-width: 0; }
 .gemba-titulos h2{ margin: 0; font-size: 28px; font-weight: 700; line-height: 1.1; color: #fff; }
 .gemba-titulos p{ margin: 3px 0 0; font-size: 13px; font-weight: 300; color: #dbeafe; }
@@ -387,7 +386,7 @@
   .topbar, .mobile-nav, .fab-nuevo, .version-bar, .toast-container, .boot-loader{ display: none !important; }
   main#app-root{ padding: 0 !important; margin: 0 !important; max-width: none !important; }
   .gemba-view{ padding: 0 !important; margin: 0 !important; max-width: none !important; }
-  .gemba-toolbar{ display: none !important; }
+  .gemba-toolbar, .gemba-nota{ display: none !important; }
   .gemba-scale{ --s: 1 !important; width: 11in !important; height: 8.5in !important; margin: 0 !important; }
   .gemba-sheet{ transform: none !important; width: 11in !important; height: 8.5in !important; box-shadow: none !important; page-break-inside: avoid; break-inside: avoid; }
 }
@@ -418,3 +417,26 @@
 .grafica-sep{ color: var(--gray-500); }
 .grafica-scroll{ overflow-x: auto; }
 .grafica-inner{ position: relative; height: 340px; }
+
+/* ---- Mis Kaizens: botón e impresión (KPI + gráfica con filtros) ---- */
+.mk-header-acciones{ display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; }
+.mk-imprimir{ white-space:nowrap; }
+.mk-print-sheet{ display:none; }
+@media print{
+  body.mk-printing > *:not(.mk-print-sheet){ display:none !important; }
+  body.mk-printing .mk-print-sheet{ display:block; padding:.45in .5in; font-family: Poppins, 'Segoe UI', sans-serif; color:#0f172a; background:#fff; }
+  .mk-print-head{ display:flex; align-items:center; gap:14px; background:#0D18A8; color:#fff; padding:12px 18px; border-radius:10px; }
+  .mk-print-logo{ height:54px; width:auto; display:block; }
+  .mk-print-title{ font-size:22px; font-weight:700; }
+  .mk-print-sub{ font-size:13px; opacity:.9; }
+  .mk-print-filtros{ display:flex; gap:28px; margin:14px 0; font-size:13px; padding:8px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; }
+  .mk-print-kpis{ display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
+  .mk-print-kpi{ border:1px solid #cbd5e1; border-radius:10px; padding:10px 14px; background:#fff; }
+  .mk-print-kpi-label{ font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:#475569; }
+  .mk-print-kpi-valor{ font-size:34px; font-weight:700; line-height:1.2; }
+  .mk-print-grafica{ border:1px solid #cbd5e1; border-radius:10px; padding:12px 14px; break-inside:avoid; }
+  .mk-print-grafica-titulo{ font-size:15px; font-weight:700; color:#0D18A8; margin-bottom:6px; }
+  .mk-print-grafica img{ width:100%; height:auto; display:block; }
+  .mk-print-nota{ margin-top:12px; font-size:10.5px; color:#475569; }
+  .mk-print-pie{ margin-top:8px; font-size:10.5px; color:#64748b; border-top:1px solid #e2e8f0; padding-top:6px; }
+}

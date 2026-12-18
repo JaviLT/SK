@@ -132,7 +132,7 @@
 // Acceso: visible para usuarios con rol "admin" o "mc" (ver js/shell.js).
 // ============================================================================
 
-import { el, toast, formatDate, shortId, debounce, parseFechaLocal, fechaLocalISO } from "../utils.js";
+import { el, toast, formatDate, formatDateTime, shortId, debounce, parseFechaLocal, fechaLocalISO } from "../utils.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { etiquetasEnfoques } from "../lib/enfoques.js";
@@ -1784,15 +1784,42 @@ async function exportarExcel() {
       { header: "Foto antes", key: "fotoAntes", width: 18 },
       { header: "Foto después", key: "fotoDespues", width: 18 },
     ];
-    ws.columns = columnas;
+    ws.columns = columnas.map(({ key, width }) => ({ key, width }));
 
-    // ---- Encabezado con la paleta institucional (sección 6 del manual) ----
-    ws.getRow(1).eachCell((cell) => {
-      cell.font = { name: "Calibri", bold: true, color: { argb: "FFFFFFFF" } };
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF2E75B6" } };
-      cell.alignment = { vertical: "middle" };
+    // ---- Formato institucional (imagen institucional Zubex) ----
+    // Fila 1: logo oficial (PNG azul, sin relleno). Fila 2: título en azul Zubex.
+    // Fila 3: generado + empresa. Fila 4: nota metodológica. Fila 6: encabezado.
+    const AZUL = "FF0D18A8";
+    const FUENTE = "Calibri";
+    ws.addRow([]);
+    ws.getRow(1).height = 54; // 72 px: cabe el logo de 70 px de alto sin ampliarlo
+    const logoBase64 = await cargarLogoExcel();
+    if (logoBase64) {
+      const logoId = wb.addImage({ base64: logoBase64, extension: "png" });
+      ws.addImage(logoId, { tl: { col: 0, row: 0 }, ext: { width: 257, height: 70 } });
+    }
+    const filaTitulo = ws.addRow(["Short Kaizen — Registro de SK aceptados y rechazados"]);
+    filaTitulo.getCell(1).font = { name: FUENTE, bold: true, size: 15, color: { argb: AZUL } };
+    filaTitulo.height = 24;
+    const filaGenerado = ws.addRow([`Generado: ${formatDateTime(new Date())} · Zubex Industrial S.A. de C.V.`]);
+    filaGenerado.getCell(1).font = { name: FUENTE, size: 10, color: { argb: "FF64748B" } };
+    const filaNota = ws.addRow([
+      "Nota metodológica: incluye todos los Short Kaizen con estatus final (aceptados y rechazados), de cualquier fecha, con los datos generales y las fotos de antes y después. Los SK pendientes de aprobación no se incluyen.",
+    ]);
+    ws.mergeCells(filaNota.number, 1, filaNota.number, 8);
+    filaNota.getCell(1).font = { name: FUENTE, size: 10, italic: true, color: { argb: "FF475569" } };
+    filaNota.getCell(1).alignment = { wrapText: true, vertical: "top" };
+    filaNota.height = 30;
+    ws.addRow([]);
+
+    const filaEncabezado = ws.addRow(columnas.map((c) => c.header));
+    filaEncabezado.eachCell((cell) => {
+      cell.font = { name: FUENTE, bold: true, size: 10, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: AZUL } };
+      cell.alignment = { vertical: "middle", wrapText: true };
     });
-    ws.getRow(1).height = 20;
+    filaEncabezado.height = 24;
+    ws.views = [{ state: "frozen", ySplit: filaEncabezado.number }];
 
     // Estatus final confirmado (KaizenZX_Respuestas_3_Preguntas_Tecnicas.md):
     // done, rej_aprobacion1, rej_aprobacion2, rej_aprobacion3.
@@ -1826,7 +1853,7 @@ async function exportarExcel() {
       });
       row.height = 70;
       if (idx % 2 === 1) {
-        row.eachCell((cell) => { cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDEEAF1" } }; });
+        row.eachCell((cell) => { cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFECEDF8" } }; });
       }
       insertarFoto(wb, ws, k.fotoAntes, row.number, 19);
       insertarFoto(wb, ws, k.fotoDespues, row.number, 20);
@@ -1845,6 +1872,24 @@ async function exportarExcel() {
     toast("Excel generado.", "tg");
   } catch (err) {
     toast(err.message || "No se pudo generar el Excel.", "tr");
+  }
+}
+
+// Logo oficial para Excel (PNG azul de Mercadotecnia, sin editar). Si no se
+// puede cargar, el Excel sale sin logo — nunca se sustituye por otro dibujo.
+async function cargarLogoExcel() {
+  try {
+    const resp = await fetch("assets/logo_zubex_azul.png");
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    return await new Promise((resolve, reject) => {
+      const lector = new FileReader();
+      lector.onload = () => resolve(String(lector.result).split(",")[1]);
+      lector.onerror = reject;
+      lector.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
   }
 }
 
