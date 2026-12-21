@@ -419,7 +419,11 @@
 .grafica-inner{ position: relative; height: 340px; }
 
 /* ---- Mis Kaizens: botón e impresión (KPI + gráfica con filtros) ---- */
-.mk-header-acciones{ display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; }
+.mk-header-acciones{ display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; justify-content:flex-end; }
+.mk-campo{ min-width:150px; max-width:230px; }
+.mk-campo-depto{ max-width:270px; }
+.mk-campo .select{ width:100%; }
+.mk-campo .select:disabled{ opacity:.5; cursor:not-allowed; }
 .mk-imprimir{ white-space:nowrap; }
 .mk-print-sheet{ display:none; }
 @media print{
@@ -429,7 +433,7 @@
   .mk-print-logo{ height:54px; width:auto; display:block; }
   .mk-print-title{ font-size:22px; font-weight:700; }
   .mk-print-sub{ font-size:13px; opacity:.9; }
-  .mk-print-filtros{ display:flex; gap:28px; margin:14px 0; font-size:13px; padding:8px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; }
+  .mk-print-filtros{ display:flex; flex-wrap:wrap; gap:8px 28px; margin:14px 0; font-size:13px; padding:8px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; }
   .mk-print-kpis{ display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
   .mk-print-kpi{ border:1px solid #cbd5e1; border-radius:10px; padding:10px 14px; background:#fff; }
   .mk-print-kpi-label{ font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:#475569; }
@@ -437,6 +441,12 @@
   .mk-print-grafica{ border:1px solid #cbd5e1; border-radius:10px; padding:12px 14px; break-inside:avoid; }
   .mk-print-grafica-titulo{ font-size:15px; font-weight:700; color:#0D18A8; margin-bottom:6px; }
   .mk-print-grafica img{ width:100%; height:auto; display:block; }
+  .mk-print-tabla{ width:100%; border-collapse:collapse; font-size:13px; margin-bottom:6px; }
+  .mk-print-tabla th{ background:#0D18A8; color:#fff; text-align:left; padding:7px 10px; font-size:12px; }
+  .mk-print-tabla td{ padding:7px 10px; border-bottom:1px solid #e2e8f0; }
+  .mk-print-tabla tbody tr:nth-child(even) td{ background:#ECEDF8; }
+  .mk-print-tabla tfoot td{ background:#CFD1EE; font-weight:700; }
+  .mk-print-tabla .num{ text-align:right; }
   .mk-print-nota{ margin-top:12px; font-size:10.5px; color:#475569; }
   .mk-print-pie{ margin-top:8px; font-size:10.5px; color:#64748b; border-top:1px solid #e2e8f0; padding-top:6px; }
 }

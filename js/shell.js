@@ -23,7 +23,7 @@ import { pendientesDe } from "./lib/pendientes.js";
 
 // Cada tab: a qué página apunta y qué roles pueden verla. `roles: null` = todos.
 const NAV_ITEMS = [
-  { page: "mis-kaizens", href: "mis-kaizens.html", label: "Mis Kaizens", roles: null },
+  { page: "mis-kaizens", href: "mis-kaizens.html", label: "Short Kaizen", roles: null },
   { page: "solicitudes", href: "solicitudes.html", label: "Solicitudes", roles: ["lider", "gerente", "mc", "admin"] },
   { page: "todos-sk", href: "todos-sk.html", label: "Todos los SK", roles: null },
   { page: "dashboard", href: "dashboard.html", label: "Tablero general", roles: null },

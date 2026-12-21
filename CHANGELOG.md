@@ -2,6 +2,13 @@
 
 Cada entrega sube la versión (`APP_VERSION` en `js/config.js`). La versión y la fecha de build se ven abajo en la app ("Short Kaizen vX.Y.Z · fecha") y en el nombre del zip, para confirmar que está publicada la más reciente.
 
+## 1.8.0 — 2026-12-21
+- La pantalla "Mis Kaizens" ahora se llama **"Short Kaizen"** (pestaña del menú, título de la pantalla y de la pestaña del navegador). En el menú móvil también.
+- **Filtros de Departamento › Equipo › Integrante** junto a Año y Mes. Equipo se habilita al elegir un departamento e Integrante al elegir un equipo; al cambiar un filtro de arriba se limpian los de abajo. Los filtros y la gráfica son la misma selección (hacer clic en una barra llena los filtros y viceversa), y afectan KPI, listados y gráfica. Cada departamento muestra cuántos SK aceptados tiene en el periodo, para ubicar los que tienen 0. Las opciones respetan lo que cada perfil puede ver.
+- **Imprimir solo para Mejora Continua** (y el administrador): el botón desaparece para los demás roles. Imprime los KPI y la gráfica con los filtros aplicados (periodo, departamento, equipo e integrante). Nuevo botón "Deptos. con 0 aceptados (N)" que imprime la lista de departamentos sin SK aceptados en el periodo, con sus equipos, creados, pendientes y rechazados.
+- **Integrantes con la misma vista que los líderes:** ven los KPI, el listado y la gráfica de todo su equipo. Para abrir el detalle del SK de un compañero falta un ajuste en `kaizens-detail` (propuesta en `backend/PARA_JESUS_integrantes_ven_su_equipo.md`, sin aplicar); mientras tanto el listado funciona y el detalle de compañeros mostrará el error del servidor.
+- Al volver del detalle, el popup se reabre también con los filtros de departamento/equipo/integrante.
+
 ## 1.7.0 — 2026-12-18
 Imagen institucional de Zubex aplicada a toda la plataforma (skill "Imagen institucional Zubex", versión 3).
 - **Logo oficial:** el encabezado (menú superior, en todas las pantallas), el login y "cambiar contraseña" usan el logo oficial de Zubex en blanco sobre el azul de marca #0D18A8 (archivos oficiales de Mercadotecnia en `assets/`, sin modificar; 54 px de alto). Lo mismo en el banner del detalle del SK, la hoja de GEMBA 4, la hoja de impresión de Mis Kaizens y el PDF del formato MEJ-F-03. Junto al logo queda el nombre del producto "Short Kaizen". El menú superior sube de 64 a 80 px de alto para respetar el tamaño mínimo del logo; se ajustaron espacios y el nombre de usuario largo se recorta con "…" (nombre completo al pasar el cursor) para que las 6 pestañas de Mejora Continua/Administrador sigan cabiendo desde 1280 px.

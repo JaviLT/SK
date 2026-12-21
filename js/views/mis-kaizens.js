@@ -1,5 +1,5 @@
 // ============================================================================
-// mis-kaizens.js — Pantalla "Mis Kaizens" (antes "Solicitudes").
+// mis-kaizens.js — Pantalla "Short Kaizen" (antes "Mis Kaizens" y, antes, "Solicitudes").
 //
 // Nov. 2026 (pedido de Javier): la pantalla quedó con 3 cosas —
 //   1) Filtro de PERIODO (año + mes, por fecha de creación del SK). Por defecto
@@ -37,6 +37,12 @@ let anioSel = new Date().getFullYear();
 let mesSel = String(new Date().getMonth() + 1); // "1".."12" | "todos"
 let datosGrafica = { tablero: [], equipos: [], departamentos: [] };
 let rutaGrafica = []; // [{ tipo: "depto"|"equipo", valor, depto? }]
+// Filtros en cascada (junto a año y mes): departamento → equipo → integrante.
+// La gráfica (drill-down) y los filtros son la misma selección: elegir una barra
+// llena los filtros, y elegir un filtro mueve la gráfica.
+let filtroDepto = "";
+let filtroEquipo = ""; // nombre del equipo, o SIN_EQUIPO
+let filtroInteg = ""; // nómina del integrante
 let chartInstance = null;
 
 // Modelo de 2-o-3 pasos (KaizenZX_Flujo_Definitivo_Aprobacion.md): `status`
@@ -62,6 +68,7 @@ const SIN_EQUIPO = "__sin_equipo__";
 export async function render(container, params, isStale) {
   popupRestaurado = false;
   rutaGrafica = [];
+  filtroDepto = ""; filtroEquipo = ""; filtroInteg = "";
   container.appendChild(el("div", { class: "view", id: "historial-view" }, [renderSkeleton()]));
 
   try {
@@ -141,6 +148,12 @@ function equiposDondeEsLider(user) {
   return state.equipos.filter((eq) => String(eq.liderNomina || "") === nomina);
 }
 
+// Une listas de SK sin repetir por id (gana la primera: la versión completa).
+function unirKaizens(...listas) {
+  const vistos = new Set();
+  return listas.flat().filter((k) => (vistos.has(k.id) ? false : (vistos.add(k.id), true)));
+}
+
 function alcanceParaUsuario() {
   const user = state.user || {};
   const rol = user.rol;
@@ -165,17 +178,28 @@ function alcanceParaUsuario() {
       return {
         mostrarMosaico: true,
         equiposVisibles: unirEquipos(propio, comoAprobador),
-        kaizensVisibles: kaizensDeEquipos(comoAprobador, (k) => k.nomina === user.nomina),
-        titulo: "Mis Short Kaizen",
-        subtitulo: "Selecciona un equipo para ver sus Short Kaizen",
+        kaizensVisibles: unirKaizens(
+          kaizensDeEquipos(unirEquipos(propio, comoAprobador), (k) => k.nomina === user.nomina),
+          datosGrafica.tablero.filter((k) => unirEquipos(propio, comoAprobador).some((eq) => eq.nombre === k.equipo))
+        ),
+        titulo: "Short Kaizen",
+        subtitulo: "Short Kaizen de tus equipos",
       };
     }
+    // Igual que el líder: el integrante ve los SK de todo su equipo. El listado
+    // del servidor (`GET /kaizens`) puede traer solo los propios, así que se
+    // completa con la lista general (`kaizens-resumen`) filtrada a su equipo.
+    // Abrir el detalle de un compañero depende de que `kaizens-detail` lo permita.
+    const nombresPropio = new Set(propio.map((eq) => eq.nombre));
     return {
       mostrarMosaico: false,
       equiposVisibles: propio,
-      kaizensVisibles: state.kaizens.filter((k) => k.nomina === user.nomina),
-      titulo: "Mis Short Kaizen",
-      subtitulo: "Short Kaizen que has enviado",
+      kaizensVisibles: unirKaizens(
+        state.kaizens.filter((k) => k.nomina === user.nomina || nombresPropio.has(k.equipo)),
+        datosGrafica.tablero.filter((k) => nombresPropio.has(k.equipo))
+      ),
+      titulo: "Short Kaizen",
+      subtitulo: "Short Kaizen de tu equipo",
     };
   }
 
@@ -187,7 +211,7 @@ function alcanceParaUsuario() {
       mostrarMosaico: variosEquipos,
       equiposVisibles,
       kaizensVisibles: kaizensDeEquipos(equiposVisibles, (k) => k.equipo === user.equipo),
-      titulo: variosEquipos ? "Mis Short Kaizen" : `Mis Short Kaizen — ${user.equipo || "tu equipo"}`,
+      titulo: "Short Kaizen",
       subtitulo: variosEquipos ? "Selecciona un equipo para ver sus Short Kaizen" : "Short Kaizen de tu equipo",
     };
   }
@@ -207,7 +231,7 @@ function alcanceParaUsuario() {
       mostrarMosaico: true,
       equiposVisibles,
       kaizensVisibles: kaizensDeEquipos(equiposVisibles, (k) => deptos.includes(normalizaTexto(k.departamento))),
-      titulo: user.departamento ? `Mis Short Kaizen — ${user.departamento}` : "Mis Short Kaizen",
+      titulo: "Short Kaizen",
       subtitulo: "Selecciona un equipo para ver sus Short Kaizen",
     };
   }
@@ -216,7 +240,7 @@ function alcanceParaUsuario() {
     mostrarMosaico: true,
     equiposVisibles: state.equipos,
     kaizensVisibles: state.kaizens,
-    titulo: "Mis Short Kaizen",
+    titulo: "Short Kaizen",
     subtitulo: null,
   };
 }
@@ -245,6 +269,108 @@ function aniosDisponibles() {
     if (d) anios.add(d.getFullYear());
   });
   return [...anios].sort((a, b) => b - a);
+}
+
+// ---- Filtros departamento › equipo › integrante ---------------------------------
+
+function contextoFiltros() {
+  const { tablero, equipos, departamentos } = datosGrafica;
+  const cacheDepto = {};
+  tablero.forEach((k) => {
+    const d = k.departamentoSolicitante || k.departamento;
+    if (k.equipo && d) cacheDepto[k.equipo] = d;
+  });
+  return {
+    deptoDeEq: (eq) => departamentoDeEquipoLocal(eq, cacheDepto),
+    deptoDe: crearResolvedorDeptoCreador(equipos, departamentos, tablero),
+  };
+}
+
+const mismaClave = (a, b) => claveEquipo(a || "") === claveEquipo(b || "");
+
+function opcionesDepto(alcance, ctx) {
+  const nombres = new Map();
+  alcance.equiposVisibles.forEach((eq) => {
+    const d = ctx.deptoDeEq(eq);
+    if (d && !nombres.has(claveEquipo(d))) nombres.set(claveEquipo(d), d);
+  });
+  return [...nombres.values()].sort((a, b) => a.localeCompare(b, "es"));
+}
+
+function aceptadosDeDepto(nombre, ctx) {
+  return datosGrafica.tablero.filter((k) => k.status === "done" && enPeriodo(k) && mismaClave(ctx.deptoDe(k), nombre)).length;
+}
+
+function opcionesEquipo(alcance, ctx) {
+  if (!filtroDepto) return [];
+  const vistos = new Set();
+  const lista = alcance.equiposVisibles
+    .filter((eq) => mismaClave(ctx.deptoDeEq(eq), filtroDepto))
+    .filter((eq) => (vistos.has(claveEquipo(eq.nombre)) ? false : (vistos.add(claveEquipo(eq.nombre)), true)))
+    .map((eq) => [eq.nombre, eq.nombre])
+    .sort((a, b) => a[1].localeCompare(b[1], "es"));
+  const haySinEquipo = datosGrafica.tablero.some((k) => !k.equipo && mismaClave(ctx.deptoDe(k), filtroDepto));
+  if (haySinEquipo) lista.push([SIN_EQUIPO, "Sin equipo"]);
+  return lista;
+}
+
+function opcionesIntegrantes(ctx) {
+  if (!filtroEquipo) return [];
+  const mapa = new Map();
+  if (filtroEquipo !== SIN_EQUIPO) {
+    const eq = datosGrafica.equipos.find((e) => mismaClave(e.nombre, filtroEquipo));
+    (eq?.miembros || []).forEach((m) => mapa.set(String(m.nomina), m.nombre || String(m.nomina)));
+  }
+  datosGrafica.tablero.forEach((k) => {
+    const delEquipo = filtroEquipo === SIN_EQUIPO ? !k.equipo && mismaClave(ctx.deptoDe(k), filtroDepto) : k.equipo && mismaClave(k.equipo, filtroEquipo);
+    if (delEquipo) mapa.set(String(k.nomina || k.nombre), mapa.get(String(k.nomina || k.nombre)) || k.nombre || String(k.nomina));
+  });
+  return [...mapa.entries()].map(([nomina, nombre]) => [nomina, nombre]).sort((a, b) => a[1].localeCompare(b[1], "es"));
+}
+
+// La gráfica y los filtros comparten la misma selección.
+function rutaDesdeFiltros() {
+  const ruta = [];
+  if (filtroDepto) ruta.push({ tipo: "depto", valor: filtroDepto });
+  if (filtroEquipo) ruta.push({ tipo: "equipo", valor: filtroEquipo, depto: filtroDepto || null });
+  return ruta;
+}
+
+function setRuta(ruta) {
+  rutaGrafica = ruta;
+  const d = ruta.find((p) => p.tipo === "depto");
+  const e = ruta.find((p) => p.tipo === "equipo");
+  filtroEquipo = e ? e.valor : "";
+  filtroDepto = d ? d.valor : e?.depto || "";
+  if (e && !filtroDepto) {
+    // Raíz "equipos" (gerente): el departamento del equipo elegido.
+    const eq = datosGrafica.equipos.find((x) => mismaClave(x.nombre, e.valor));
+    filtroDepto = (eq && contextoFiltros().deptoDeEq(eq)) || "";
+  }
+  filtroInteg = "";
+}
+
+function buildFiltrosSeleccion(container, alcance) {
+  const ctx = contextoFiltros();
+  const cambiar = (fn) => (ev) => { fn(ev.target.value); rutaGrafica = rutaDesdeFiltros(); paint(container); };
+  const opciones = (lista, actual, todos) => [
+    el("option", { value: "" }, [todos]),
+    ...lista.map(([valor, texto]) => el("option", { value: valor, selected: valor === actual || undefined }, [texto])),
+  ];
+
+  const deptos = opcionesDepto(alcance, ctx).map((n) => [n, `${n} (${aceptadosDeDepto(n, ctx)} aceptados)`]);
+  const equipos = opcionesEquipo(alcance, ctx);
+  const integrantes = opcionesIntegrantes(ctx);
+  nombreIntegranteSel = (integrantes.find(([n]) => n === filtroInteg) || [])[1] || "";
+
+  const selDepto = el("select", { class: "select", "aria-label": "Departamento", onchange: cambiar((v) => { filtroDepto = v; filtroEquipo = ""; filtroInteg = ""; }) }, opciones(deptos, filtroDepto, "Todos los departamentos"));
+  const selEquipo = el("select", { class: "select", "aria-label": "Equipo", disabled: !filtroDepto || undefined, onchange: cambiar((v) => { filtroEquipo = v; filtroInteg = ""; }) }, opciones(equipos, filtroEquipo, "Todos los equipos"));
+  const selInteg = el("select", { class: "select", "aria-label": "Integrante", disabled: !filtroEquipo || undefined, onchange: cambiar((v) => { filtroInteg = v; }) }, opciones(integrantes, filtroInteg, "Todos los integrantes"));
+  return [
+    el("div", { class: "field mk-campo mk-campo-depto", style: "margin-bottom:0" }, [el("label", {}, ["Departamento"]), selDepto]),
+    el("div", { class: "field mk-campo", style: "margin-bottom:0" }, [el("label", {}, ["Equipo"]), selEquipo]),
+    el("div", { class: "field mk-campo", style: "margin-bottom:0" }, [el("label", {}, ["Integrante"]), selInteg]),
+  ];
 }
 
 function buildSelectorPeriodo(container) {
@@ -285,7 +411,8 @@ function paint(container) {
       el("div", {}, [el("h1", {}, [alcance.titulo]), el("p", {}, [`${alcance.subtitulo || "Short Kaizen creados"} — ${nombrePeriodo()}${seleccion ? ` · ${seleccion}` : ""}`])]),
       el("div", { class: "mk-header-acciones" }, [
         buildSelectorPeriodo(container),
-        el("button", { class: "btn btn-outline mk-imprimir", type: "button", title: "Imprimir los KPI y la gráfica con los filtros aplicados", onclick: () => imprimirReporte(alcance, kaizensPeriodo) }, ["🖨 Imprimir"]),
+        ...buildFiltrosSeleccion(container, alcance),
+        ...(puedeImprimir() ? buildBotonesImpresion(alcance, kaizensPeriodo) : []),
       ]),
     ])
   );
@@ -306,6 +433,10 @@ function paint(container) {
     if (guardado) {
       anioSel = guardado.anio;
       mesSel = guardado.mes;
+      filtroDepto = guardado.depto;
+      filtroEquipo = guardado.equipo;
+      filtroInteg = guardado.integ;
+      rutaGrafica = rutaDesdeFiltros();
       paint(container);
       abrirPopupLista(filtrarPorRuta(alcance.kaizensVisibles.filter(enPeriodo)), guardado.filtro);
     }
@@ -314,19 +445,27 @@ function paint(container) {
 
 // ---- Filtro de los KPIs según la selección de la gráfica ----
 let nombreSeleccion = "";
+let nombreIntegranteSel = "";
 
 function etiquetaSeleccion() {
   const ultimo = rutaGrafica[rutaGrafica.length - 1];
-  if (!ultimo) return "";
-  if (ultimo.tipo === "equipo") {
-    const eq = ultimo.valor === SIN_EQUIPO ? "Sin equipo" : ultimo.valor;
-    return ultimo.depto ? `${eq} (${ultimo.depto})` : eq;
+  let base = "";
+  if (ultimo) {
+    if (ultimo.tipo === "equipo") {
+      const eq = ultimo.valor === SIN_EQUIPO ? "Sin equipo" : ultimo.valor;
+      base = ultimo.depto ? `${eq} (${ultimo.depto})` : eq;
+    } else base = ultimo.valor;
   }
-  return ultimo.valor;
+  return filtroInteg ? `${base ? `${base} · ` : ""}${nombreIntegranteSel || filtroInteg}` : base;
 }
 
 // Misma regla de departamento que usa la gráfica (depto de quien creó el SK).
 function filtrarPorRuta(kaizens) {
+  const porDepEq = filtrarDeptoEquipo(kaizens);
+  return filtroInteg ? porDepEq.filter((k) => String(k.nomina || k.nombre) === String(filtroInteg)) : porDepEq;
+}
+
+function filtrarDeptoEquipo(kaizens) {
   const ultimo = rutaGrafica[rutaGrafica.length - 1];
   if (!ultimo) return kaizens;
   if (ultimo.tipo === "equipo" && ultimo.valor !== SIN_EQUIPO) {
@@ -357,7 +496,14 @@ function leerPopupGuardado() {
     if (!v || typeof v !== "object") return null;
     const mes = v.mes === "todos" || (/^\d+$/.test(String(v.mes)) && Number(v.mes) >= 1 && Number(v.mes) <= 12) ? String(v.mes) : mesSel;
     const anio = Number.isFinite(Number(v.anio)) ? Number(v.anio) : anioSel;
-    return { filtro: FILTROS.some((f) => f.id === v.filtro) ? v.filtro : "todos", mes, anio };
+    return {
+      filtro: FILTROS.some((f) => f.id === v.filtro) ? v.filtro : "todos",
+      mes,
+      anio,
+      depto: typeof v.depto === "string" ? v.depto : "",
+      equipo: typeof v.equipo === "string" ? v.equipo : "",
+      integ: typeof v.integ === "string" ? v.integ : "",
+    };
   } catch {
     return null;
   }
@@ -365,7 +511,7 @@ function leerPopupGuardado() {
 
 function abrirDetalle(k, popup) {
   if (popup) {
-    try { sessionStorage.setItem(CLAVE_POPUP, JSON.stringify({ ...popup, mes: mesSel, anio: anioSel })); } catch { /* sin storage: solo vuelve a la página */ }
+    try { sessionStorage.setItem(CLAVE_POPUP, JSON.stringify({ ...popup, mes: mesSel, anio: anioSel, depto: filtroDepto, equipo: filtroEquipo, integ: filtroInteg })); } catch { /* sin storage: solo vuelve a la página */ }
   }
   window.location.href = `detalle.html?id=${encodeURIComponent(k.id)}&from=mis-kaizens`;
 }
@@ -535,13 +681,15 @@ function barrasDeGrafica(alcance) {
   // del catálogo + quien haya creado SK ahí aunque ya no figure como miembro.
   const personas = (miembros, skPersonas) => {
     const mapa = new Map();
-    (miembros || []).forEach((m) => mapa.set(String(m.nomina), { label: m.nombre || String(m.nomina), value: 0 }));
+    (miembros || []).forEach((m) => mapa.set(String(m.nomina), { label: m.nombre || String(m.nomina), value: 0, nomina: String(m.nomina) }));
     skPersonas.forEach((k) => {
       const id = String(k.nomina || k.nombre);
-      if (!mapa.has(id)) mapa.set(id, { label: k.nombre || id, value: 0 });
+      if (!mapa.has(id)) mapa.set(id, { label: k.nombre || id, value: 0, nomina: id });
       mapa.get(id).value += 1;
     });
-    return [...mapa.values()].sort((a, b) => b.value - a.value || a.label.localeCompare(b.label, "es"));
+    return [...mapa.values()]
+      .filter((p) => !filtroInteg || p.nomina === String(filtroInteg))
+      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label, "es"));
   };
 
   const barrasEquipos = (listaEquipos, deptoNombre) => {
@@ -595,7 +743,7 @@ function barrasDeGrafica(alcance) {
   const eq = alcance.equiposVisibles[0];
   if (eq) return { titulo: eq.nombre, bars: personas(eq.miembros, skDeEquipo(eq.nombre)), color: COLOR_MARCA, unidad: "persona" };
   const propios = sk.filter((k) => String(k.nomina) === String(user.nomina));
-  return { titulo: "Mis Short Kaizen", bars: [{ label: user.nombre || String(user.nomina), value: propios.length }], color: COLOR_MARCA, unidad: "persona" };
+  return { titulo: "Short Kaizen", bars: [{ label: user.nombre || String(user.nomina), value: propios.length }], color: COLOR_MARCA, unidad: "persona" };
 }
 
 function buildGraficaCard(container, alcance) {
@@ -616,7 +764,7 @@ function buildGraficaCard(container, alcance) {
       const esUltima = i === migas.length - 1;
       const parte = esUltima
         ? el("span", { class: "grafica-miga is-actual" }, [m.label])
-        : el("button", { class: "grafica-miga", type: "button", onclick: () => { rutaGrafica = m.ruta; paint(container); } }, [m.label]);
+        : el("button", { class: "grafica-miga", type: "button", onclick: () => { setRuta(m.ruta); paint(container); } }, [m.label]);
       return esUltima ? [parte] : [parte, el("span", { class: "grafica-sep" }, ["›"])];
     })
   );
@@ -633,8 +781,8 @@ function buildGraficaCard(container, alcance) {
   const card = el("div", { class: "card grafica-card" }, [
     el("div", { class: "grafica-head" }, [
       el("div", {}, [el("h3", {}, [`SK aceptados — ${nivel.titulo}`]), el("p", { class: "hint" }, [subtitulo])]),
-      rutaGrafica.length
-        ? el("button", { class: "btn btn-outline btn-sm", type: "button", onclick: () => { rutaGrafica = rutaGrafica.slice(0, -1); paint(container); } }, ["‹ Atrás"])
+      rutaGrafica.length || filtroInteg
+        ? el("button", { class: "btn btn-outline btn-sm", type: "button", onclick: () => { if (filtroInteg) { filtroInteg = ""; } else { setRuta(rutaGrafica.slice(0, -1)); } paint(container); } }, ["‹ Atrás"])
         : null,
     ]),
     migas.length > 1 ? migasEl : null,
@@ -696,7 +844,7 @@ async function dibujarGrafica(canvas, nivel, container) {
           const b = els.length ? nivel.bars[els[0].index] : null;
           // Se repinta fuera del evento: destruir la gráfica dentro de su propio
           // onClick hace que Chart.js lance "handleEvent of undefined".
-          if (b?.siguiente) setTimeout(() => { rutaGrafica = [...rutaGrafica, b.siguiente]; paint(container); }, 0);
+          if (b?.siguiente) setTimeout(() => { setRuta([...rutaGrafica, b.siguiente]); paint(container); }, 0);
         },
         onHover: (evt, els) => {
           const b = els.length ? nivel.bars[els[0].index] : null;
@@ -709,6 +857,44 @@ async function dibujarGrafica(canvas, nivel, container) {
     console.error("[mis-kaizens] Error al dibujar la gráfica:", err);
     canvas.replaceWith(el("p", { class: "hint" }, ["No se pudo dibujar la gráfica."]));
   }
+}
+
+// ---- Impresión: solo Mejora Continua (y el administrador) ----
+// Pedido de Javier (dic. 2026): el botón Imprimir es de Mejora Continua. Se
+// deja también al administrador (rol que puede todo en la app); si debe ser
+// solo `mc`, basta quitar "admin" de esta lista.
+const ROLES_IMPRIMIR = ["mc", "admin"];
+function puedeImprimir() {
+  return ROLES_IMPRIMIR.includes((state.user || {}).rol);
+}
+
+// Departamentos con 0 SK aceptados en el periodo (con sus números) — para
+// imprimirlos juntos o para elegirlos en el filtro y ver su detalle.
+function deptosSinAceptados(alcance) {
+  const ctx = contextoFiltros();
+  const { tablero } = datosGrafica;
+  return opcionesDepto(alcance, ctx)
+    .filter((n) => aceptadosDeDepto(n, ctx) === 0)
+    .map((nombre) => {
+      const sk = tablero.filter((k) => enPeriodo(k) && mismaClave(ctx.deptoDe(k), nombre));
+      const equipos = alcance.equiposVisibles.filter((eq) => mismaClave(ctx.deptoDeEq(eq), nombre)).length;
+      const c = contarKpis(sk);
+      return { nombre, equipos, creados: c.total, pendientes: c.pendientes, rechazados: c.rechazados };
+    });
+}
+
+function buildBotonesImpresion(alcance, kaizensPeriodo) {
+  const botones = [
+    el("button", { class: "btn btn-outline mk-imprimir", type: "button", title: "Imprimir los KPI y la gráfica con los filtros aplicados", onclick: () => imprimirReporte(alcance, kaizensPeriodo) }, ["🖨 Imprimir"]),
+  ];
+  // Solo con "Todos los departamentos" y si hay alguno con 0 aceptados.
+  const sinAceptados = filtroDepto ? [] : deptosSinAceptados(alcance);
+  if (sinAceptados.length) {
+    botones.push(
+      el("button", { class: "btn btn-outline mk-imprimir", type: "button", title: "Imprimir la lista de departamentos que no tienen SK aceptados en el periodo", onclick: () => imprimirSinAceptados(sinAceptados) }, [`🖨 Deptos. con 0 aceptados (${sinAceptados.length})`])
+    );
+  }
+  return botones;
 }
 
 // ---- Impresión: KPI + gráfica con los filtros aplicados (periodo y selección) ----
@@ -765,47 +951,23 @@ async function imagenGraficaImpresion(nivel) {
   return dataUrl;
 }
 
-async function imprimirReporte(alcance, kaizensPeriodo) {
+// Arma la hoja de impresión (encabezado de marca, filtros, cuerpo, nota y pie) y
+// abre el diálogo de impresión. Solo se ve al imprimir (css/views.css).
+async function imprimirHoja({ subtitulo, filtros, cuerpo, nota }) {
   const user = state.user || {};
-  const counts = contarKpis(kaizensPeriodo);
-  const nivel = barrasDeGrafica(alcance);
-  let img = null;
-  try {
-    img = await imagenGraficaImpresion(nivel);
-  } catch (err) {
-    console.error("[mis-kaizens] No se pudo preparar la gráfica para imprimir:", err);
-  }
   const hoy = new Date();
   const generado = `${formatDate(fechaLocalISO(hoy))} ${String(hoy.getHours()).padStart(2, "0")}:${String(hoy.getMinutes()).padStart(2, "0")}`;
-  const seleccion = etiquetaSeleccion();
-  const kpis = [
-    ["Short Kaizen creados", counts.total, "#0D18A8"],
-    ["Pendientes de aprobación", counts.pendientes, "#0D18A8"],
-    ["Aceptados", counts.aceptados, "#166534"],
-    ["Rechazados", counts.rechazados, "#991b1b"],
-  ];
   const hoja = el("div", { class: "mk-print-sheet" }, [
     el("div", { class: "mk-print-head" }, [
       el("img", { src: "assets/Zubex_Blanco_Logo.svg", alt: "Zubex", class: "mk-print-logo" }),
       el("div", {}, [
         el("div", { class: "mk-print-title" }, ["Short Kaizen — Resumen"]),
-        el("div", { class: "mk-print-sub" }, [alcance.titulo]),
+        el("div", { class: "mk-print-sub" }, [subtitulo]),
       ]),
     ]),
-    el("div", { class: "mk-print-filtros" }, [
-      el("span", {}, [el("b", {}, ["Periodo: "]), nombrePeriodo()]),
-      el("span", {}, [el("b", {}, ["Selección: "]), seleccion || "Todos"]),
-    ]),
-    el("div", { class: "mk-print-kpis" }, kpis.map(([label, valor, color]) =>
-      el("div", { class: "mk-print-kpi" }, [el("div", { class: "mk-print-kpi-label" }, [label]), el("div", { class: "mk-print-kpi-valor", style: `color:${color}` }, [String(valor)])])
-    )),
-    el("div", { class: "mk-print-grafica" }, [
-      el("div", { class: "mk-print-grafica-titulo" }, [`SK aceptados — ${nivel.titulo}`]),
-      img ? el("img", { src: img, alt: "Gráfica de SK aceptados" }) : el("p", {}, ["No hay datos para mostrar en la gráfica."]),
-    ]),
-    el("div", { class: "mk-print-nota" }, [
-      "Nota metodológica: los indicadores cuentan los Short Kaizen creados en el periodo (por fecha de creación) según su estatus actual; la gráfica cuenta solo los SK aceptados. La selección indica el departamento o equipo elegido en la gráfica.",
-    ]),
+    el("div", { class: "mk-print-filtros" }, filtros.map(([etiqueta, valor]) => el("span", {}, [el("b", {}, [`${etiqueta}: `]), valor]))),
+    ...cuerpo,
+    el("div", { class: "mk-print-nota" }, [`Nota metodológica: ${nota}`]),
     el("div", { class: "mk-print-pie" }, [`Generado: ${generado} · ${user.nombre || user.nomina || ""} · Zubex Industrial S.A. de C.V. · Short Kaizen v${CONFIG.APP_VERSION}`]),
   ]);
 
@@ -821,6 +983,67 @@ async function imprimirReporte(alcance, kaizensPeriodo) {
   const logo = hoja.querySelector("img");
   if (logo && !logo.complete) await new Promise((r) => { logo.onload = r; logo.onerror = r; });
   setTimeout(() => window.print(), 50);
+}
+
+async function imprimirReporte(alcance, kaizensPeriodo) {
+  const counts = contarKpis(kaizensPeriodo);
+  const nivel = barrasDeGrafica(alcance);
+  let img = null;
+  try {
+    img = await imagenGraficaImpresion(nivel);
+  } catch (err) {
+    console.error("[mis-kaizens] No se pudo preparar la gráfica para imprimir:", err);
+  }
+  const kpis = [
+    ["Short Kaizen creados", counts.total, "#0D18A8"],
+    ["Pendientes de aprobación", counts.pendientes, "#0D18A8"],
+    ["Aceptados", counts.aceptados, "#166534"],
+    ["Rechazados", counts.rechazados, "#991b1b"],
+  ];
+  const nombreEquipoSel = filtroEquipo === SIN_EQUIPO ? "Sin equipo" : filtroEquipo;
+  await imprimirHoja({
+    subtitulo: alcance.titulo,
+    filtros: [
+      ["Periodo", nombrePeriodo()],
+      ["Departamento", filtroDepto || "Todos"],
+      ["Equipo", nombreEquipoSel || "Todos"],
+      ["Integrante", filtroInteg ? nombreIntegranteSel || filtroInteg : "Todos"],
+    ],
+    cuerpo: [
+      el("div", { class: "mk-print-kpis" }, kpis.map(([label, valor, color]) =>
+        el("div", { class: "mk-print-kpi" }, [el("div", { class: "mk-print-kpi-label" }, [label]), el("div", { class: "mk-print-kpi-valor", style: `color:${color}` }, [String(valor)])])
+      )),
+      el("div", { class: "mk-print-grafica" }, [
+        el("div", { class: "mk-print-grafica-titulo" }, [`SK aceptados — ${nivel.titulo}`]),
+        img ? el("img", { src: img, alt: "Gráfica de SK aceptados" }) : el("p", {}, ["No hay datos para mostrar en la gráfica."]),
+      ]),
+    ],
+    nota: "los indicadores cuentan los Short Kaizen creados en el periodo (por fecha de creación) según su estatus actual; la gráfica cuenta solo los SK aceptados. Los filtros indican el departamento, equipo e integrante elegidos.",
+  });
+}
+
+async function imprimirSinAceptados(lista) {
+  const total = lista.reduce((n, d) => n + d.creados, 0);
+  await imprimirHoja({
+    subtitulo: "Departamentos con 0 SK aceptados",
+    filtros: [
+      ["Periodo", nombrePeriodo()],
+      ["Departamentos con 0 aceptados", String(lista.length)],
+    ],
+    cuerpo: [
+      el("table", { class: "mk-print-tabla" }, [
+        el("thead", {}, [el("tr", {}, ["Departamento", "Equipos", "SK creados", "Pendientes", "Rechazados", "Aceptados"].map((t, i) => el("th", { class: i ? "num" : "" }, [t])))]),
+        el("tbody", {}, lista.map((d) =>
+          el("tr", {}, [
+            el("td", {}, [d.nombre]),
+            ...[d.equipos, d.creados, d.pendientes, d.rechazados, 0].map((n) => el("td", { class: "num" }, [String(n)])),
+          ])
+        )),
+        el("tfoot", {}, [el("tr", {}, [el("td", {}, ["Total"]), el("td", { class: "num" }, [String(lista.reduce((n, d) => n + d.equipos, 0))]), el("td", { class: "num" }, [String(total)]), el("td", { class: "num" }, [String(lista.reduce((n, d) => n + d.pendientes, 0))]), el("td", { class: "num" }, [String(lista.reduce((n, d) => n + d.rechazados, 0))]), el("td", { class: "num" }, ["0"])])]),
+      ]),
+    ],
+    nota: "se listan los departamentos que no tienen ningún Short Kaizen aceptado (con todas las aprobaciones) entre los creados en el periodo. Los demás números cuentan los SK creados en el periodo por su estatus actual, en el departamento de quien los creó.",
+  });
 }
 
 function buildList(kaizens, onOpen) {
